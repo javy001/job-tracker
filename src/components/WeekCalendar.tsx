@@ -58,10 +58,16 @@ interface PlacedEvent extends CalendarEvent {
   columns: number;
 }
 
-const DAY_START = 9 * 60; // the grid always covers at least 9:00 AM
-const DAY_END = 17 * 60; // ...through 5:00 PM
+// The grid covers the full day; the scroll area shows about the workday at a time
+const GRID_START = 0;
+const GRID_END = 24 * 60;
+const DAY_START = 9 * 60; // initial scroll position: 9:00 AM (or earlier for early events)
+const VISIBLE_HOURS = 9;
 const PX_PER_HOUR = 65;
 const pxPerMinute = PX_PER_HOUR / 60;
+// Header and grid share column widths; the stable scrollbar gutter on both keeps them aligned
+const gridColumns =
+  'grid grid-cols-[44px_repeat(5,minmax(0,1fr))] gap-x-2 [scrollbar-gutter:stable]';
 
 const toMinutes = (time: string) => {
   const [h, m] = time.split(':').map(Number);
@@ -147,7 +153,6 @@ export function WeekCalendar() {
     events.sort((a, b) => eventSortKey(a.event).localeCompare(eventSortKey(b.event)));
   }
 
-  // Grid spans 9 AM–5 PM, stretched to fit any earlier or later event this week
   const placedByDate = new Map(
     days.map((day) => {
       const key = day.format('YYYY-MM-DD');
@@ -155,14 +160,24 @@ export function WeekCalendar() {
     }),
   );
   const allPlaced = [...placedByDate.values()].flat();
-  const gridStart =
-    Math.floor(Math.min(DAY_START, ...allPlaced.map((e) => e.start)) / 60) * 60;
-  const gridEnd = Math.ceil(Math.max(DAY_END, ...allPlaced.map((e) => e.end)) / 60) * 60;
+  const gridStart = GRID_START;
+  const gridEnd = GRID_END;
   const hours = Array.from(
     { length: (gridEnd - gridStart) / 60 },
     (_, i) => gridStart / 60 + i,
   );
   const gridHeight = (gridEnd - gridStart) * pxPerMinute;
+
+  // When the week changes, scroll to 9 AM, or to the hour of an earlier event this week
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const firstHour =
+    Math.floor(Math.min(DAY_START, ...allPlaced.map((e) => e.start)) / 60) * 60;
+  React.useLayoutEffect(() => {
+    if (!scrollRef.current) return;
+    // A little headroom so the hour label at the top isn't clipped
+    scrollRef.current.scrollTop = Math.max(0, (firstHour - gridStart) * pxPerMinute - 8);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on week change or first data load, not on every refresh
+  }, [monday.valueOf(), data.length > 0]);
 
   const weekLabel = `${monday.format('MMM D')} – ${days[4].format('MMM D, YYYY')}`;
 
@@ -240,7 +255,7 @@ export function WeekCalendar() {
           focusEvent={clicked.event}
         />
       )}
-      <div className="grid grid-cols-[44px_repeat(5,minmax(0,1fr))] gap-x-2 gap-y-1">
+      <div className={cn(gridColumns, 'mb-1 overflow-hidden')}>
         <div />
         {days.map((day) => {
           const key = day.format('YYYY-MM-DD');
@@ -278,7 +293,13 @@ export function WeekCalendar() {
             </div>
           );
         })}
+      </div>
 
+      <div
+        ref={scrollRef}
+        className={cn(gridColumns, 'overflow-y-auto')}
+        style={{ maxHeight: VISIBLE_HOURS * PX_PER_HOUR }}
+      >
         <div className="relative" style={{ height: gridHeight }}>
           {hours.map((h, i) => (
             <div
@@ -332,7 +353,7 @@ export function WeekCalendar() {
                   </div>
                 );
               })}
-              {isToday && nowMinutes >= gridStart && nowMinutes <= gridEnd && (
+              {isToday && (
                 <div
                   className="pointer-events-none absolute right-0 left-0 z-[1] h-0.5 bg-now before:absolute before:-top-[3px] before:-left-px before:size-2 before:rounded-full before:bg-now"
                   style={{ top: (nowMinutes - gridStart) * pxPerMinute }}
