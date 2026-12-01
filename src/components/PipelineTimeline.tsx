@@ -431,7 +431,7 @@ export function PipelineTimeline() {
           <svg
             height={height}
             width={m.left}
-            className="sticky left-0 z-[2] block shrink-0 overflow-visible bg-card"
+            className="sticky left-0 z-[2] block shrink-0 overflow-visible bg-card max-md:bg-background"
           >
             {yAxis}
           </svg>

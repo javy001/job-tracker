@@ -114,6 +114,11 @@
     /* Native controls (time input, scrollbars) follow the theme */
     color-scheme: dark;
   }
+  html {
+    /* Native-feeling taps on phones: no gray flash, no double-tap zoom delay */
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
   body {
     @apply m-0 min-h-screen bg-background text-foreground font-sans text-[13px] leading-[1.45] antialiased;
   }

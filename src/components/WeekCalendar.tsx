@@ -227,6 +227,26 @@ export function WeekCalendar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on week change or first data load, not on every refresh
   }, [firstDay.valueOf(), isMobile, data.length > 0]);
 
+  // On phones the calendar is the whole screen, like a native calendar app: the
+  // hour grid stretches to the bottom of the viewport instead of a fixed 9 hours
+  // (sized on the element directly since it depends on where the grid lands on screen)
+  React.useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (!isMobile) {
+        el.style.maxHeight = `${VISIBLE_HOURS * PX_PER_HOUR}px`;
+        return;
+      }
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const height = Math.max(PX_PER_HOUR * 4, Math.round(window.innerHeight - top - 16));
+      el.style.maxHeight = `${height}px`;
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  });
+
   const lastDay = days[days.length - 1];
   const weekLabel = isMobile
     ? `${firstDay.format('MMM D')} – ${lastDay.format('MMM D')}`

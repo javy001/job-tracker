@@ -182,10 +182,10 @@ export function JobsTable({
           )
         }
       >
-        <div className="relative max-h-[500px] overflow-auto">
+        <div className="relative max-h-[500px] overflow-auto max-md:max-h-[calc(100svh-7rem)]">
         <table className="w-full border-collapse text-left text-[13px]">
           <thead>
-            <tr className="sticky top-0 z-[1] bg-card shadow-[inset_0_-1px_0_var(--border)]">
+            <tr className="sticky top-0 z-[1] bg-card max-md:bg-background shadow-[inset_0_-1px_0_var(--border)]">
               {columns.map((c) => {
                 const sorted = sortColumn === c.name;
                 return (
