@@ -24,8 +24,28 @@ const FREE_MAIL_DOMAINS = new Set([
 ]);
 
 const pad = (n) => String(n).padStart(2, '0');
-const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localTime = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+// All-day and "floating" events (a clock time with no time zone): node-ical builds
+// them in the server's own time zone, so read the date and time back the same way
+const serverLocalDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const serverLocalTime = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+// Timed events are shown in the user's time zone, not the server's (Vercel runs in UTC)
+const APP_TIME_ZONE = process.env.APP_TIME_ZONE || 'America/Los_Angeles';
+const zoned = new Intl.DateTimeFormat('en-US', {
+  timeZone: APP_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+// { date: 'YYYY-MM-DD', time: 'HH:mm' } for an instant, in APP_TIME_ZONE
+const zonedSlot = (d) => {
+  const p = Object.fromEntries(zoned.formatToParts(d).map(({ type, value }) => [type, value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+};
 
 // node-ical gives text properties as either a string or { val, params }
 const text = (v) => (v == null ? '' : typeof v === 'string' ? v : String(v.val ?? ''));
@@ -161,6 +181,10 @@ const fetchInvites = async () => {
       if (start.getTime() < from || start.getTime() > to) continue;
 
       const allDay = ev.datetype === 'date' || ev.start.dateOnly === true;
+      const floating = !allDay && !ev.start.tz;
+      const slot = allDay || floating
+        ? { date: serverLocalDate(start), time: allDay ? null : serverLocalTime(start) }
+        : zonedSlot(start);
       const end = ev.end ? new Date(ev.end) : null;
       const minutes = end ? Math.round((end - start) / 60000) : null;
       const title = text(ev.summary) || '(No title)';
@@ -171,8 +195,8 @@ const fetchInvites = async () => {
         description: cleanDescription(text(ev.description)).slice(0, 4000),
         location: text(ev.location),
         meetingUrl: meetingUrlOf(ev),
-        date: localDate(start),
-        time: allDay ? null : localTime(start),
+        date: slot.date,
+        time: slot.time,
         duration: !allDay && minutes > 0 && minutes <= 24 * 60 ? minutes : null,
         organizer: emailsOf(ev.organizer)[0] ?? null,
         participants: [...new Set([...emailsOf(ev.organizer), ...emailsOf(ev.attendee)])],
