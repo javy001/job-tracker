@@ -1,6 +1,6 @@
-const { betterAuth } = require('better-auth');
-const { fromNodeHeaders } = require('better-auth/node');
-const pool = require('./db');
+import { betterAuth } from 'better-auth';
+import { fromNodeHeaders } from 'better-auth/node';
+import pool from './db.js';
 
 // Only these Google accounts can sign in (comma-separated in ALLOWED_EMAILS)
 const allowedEmails = (process.env.ALLOWED_EMAILS ?? '')
@@ -10,7 +10,7 @@ const allowedEmails = (process.env.ALLOWED_EMAILS ?? '')
 
 const isAllowed = (email) => !!email && allowedEmails.includes(email.toLowerCase());
 
-const auth = betterAuth({
+export const auth = betterAuth({
   database: pool,
   baseURL: process.env.BETTER_AUTH_URL,
   secret: process.env.BETTER_AUTH_SECRET,
@@ -34,7 +34,7 @@ const auth = betterAuth({
 });
 
 // Express middleware: 401 unless the request has a session for an allowlisted user
-const requireSession = async (req, res, next) => {
+export const requireSession = async (req, res, next) => {
   try {
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
     if (!session || !isAllowed(session.user.email)) {
@@ -46,5 +46,3 @@ const requireSession = async (req, res, next) => {
     next(err);
   }
 };
-
-module.exports = { auth, requireSession };

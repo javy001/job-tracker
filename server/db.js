@@ -1,4 +1,4 @@
-const pg = require('pg');
+import pg from 'pg';
 const { Pool } = pg;
 
 // In production DATABASE_URL points at Neon (use its pooled connection string);
@@ -18,4 +18,4 @@ pg.types.setTypeParser(1082, (val) => val);
 pg.types.setTypeParser(1700, function (val) {
   return parseFloat(val);
 });
-module.exports = pool;
+export default pool;

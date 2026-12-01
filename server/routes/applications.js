@@ -1,7 +1,7 @@
-const express = require('express');
+import express from 'express';
 const router = express.Router();
-const pool = require('../db'); // Your PostgreSQL pool file
-const { v4: uuidv4 } = require('uuid'); // Import UUID generator
+import pool from '../db.js';
+import { v4 as uuidv4 } from 'uuid';
 
 // Events must be an array of { type, date, time?, duration?, notes? } objects;
 // time is HH:mm (24h), duration is a positive whole number of minutes
@@ -191,4 +191,4 @@ router.delete('/applications/:id', async (req, res) => {
   }
 });
 
-module.exports = router;
+export default router;

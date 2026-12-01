@@ -1,6 +1,6 @@
-const express = require('express');
-const ical = require('node-ical');
-const pool = require('../db');
+import express from 'express';
+import ical from 'node-ical';
+import pool from '../db.js';
 
 const router = express.Router();
 
@@ -400,4 +400,4 @@ router.post('/calendar/changes/resolve', async (req, res) => {
   }
 });
 
-module.exports = router;
+export default router;
