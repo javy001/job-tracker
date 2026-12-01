@@ -150,7 +150,8 @@ const applicationBusy = async () => {
   const busy = [];
   for (const { events } of rows) {
     for (const e of events ?? []) {
-      if (!e.time || e.type === 'rejected' || e.type === 'withdrawn') continue;
+      // Offers, rejections and withdrawals mark a date, not a meeting
+      if (!e.time || ['offer', 'rejected', 'withdrawn'].includes(e.type)) continue;
       const [h, m] = e.time.split(':').map(Number);
       const start = zonedToUtc(e.date, h * 60 + m);
       busy.push({ start, end: start + (e.duration ?? 60) * 60000 });

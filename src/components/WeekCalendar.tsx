@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { eventBlock, eventBlockStyle } from '@/lib/styles';
 import type { ApplicationEvent, JobApplication } from '../types';
 import {
+  closingEventTypes,
   eventDuration,
   eventSortKey,
   eventTypes,
@@ -194,11 +195,11 @@ export function WeekCalendar() {
   }, []);
   const nowMinutes = now.hour() * 60 + now.minute();
 
-  // Group every event by its YYYY-MM-DD date, leaving out rejections and withdrawals
+  // Group every event by its YYYY-MM-DD date, leaving out offers, rejections and withdrawals
   const eventsByDate = new Map<string, CalendarEvent[]>();
   for (const application of data) {
     for (const event of application.events) {
-      if (event.type === 'rejected' || event.type === 'withdrawn') continue;
+      if (closingEventTypes.includes(event.type)) continue;
       const key = dayjs(event.date).format('YYYY-MM-DD');
       eventsByDate.set(key, [...(eventsByDate.get(key) ?? []), { application, event }]);
     }
