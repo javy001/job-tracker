@@ -347,15 +347,20 @@ export function PipelineSankey() {
             key={app.id}
             type="button"
             onClick={() => setClickedRow(app)}
-            className="flex w-full cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent"
+            // Phones: company and role on one line, the path below; wider screens: three columns
+            className="flex w-full cursor-pointer flex-col items-start gap-1 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent sm:flex-row sm:items-center sm:gap-3"
           >
-            <span className="w-40 shrink-0 truncate font-medium">{app.name ?? 'Untitled'}</span>
-            <span className="w-48 shrink-0 truncate text-muted-foreground">{app.role}</span>
+            <span className="flex w-full min-w-0 items-baseline gap-2 sm:contents">
+              <span className="shrink-0 truncate font-medium sm:w-40">{app.name ?? 'Untitled'}</span>
+              <span className="min-w-0 truncate text-muted-foreground sm:w-48 sm:shrink-0">
+                {app.role}
+              </span>
+            </span>
             <span className="flex min-w-0 flex-wrap items-center gap-1 text-muted-foreground">
               {getPath(app).map((id, i) => (
                 <React.Fragment key={id}>
                   {i > 0 && <span className="text-subtle-foreground">→</span>}
-                  <span className="flex items-center gap-1">
+                  <span className="flex items-center gap-1 whitespace-nowrap">
                     <span className="size-2 rounded-full" style={{ backgroundColor: nodeInfo(id).color }} />
                     {nodeInfo(id).label}
                   </span>
