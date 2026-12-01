@@ -9,10 +9,11 @@ export const eventTypes: Record<ApplicationEventType, { label: string; color: st
   onsite: { label: 'Onsite', color: '#17becf' },
   offer: { label: 'Offer', color: '#2ca02c' },
   rejected: { label: 'Rejected', color: '#d62728' },
+  withdrawn: { label: 'Withdrawn', color: '#7f7f7f' },
 };
 
 // Event types that end an application's time in the pipeline
-export const closingEventTypes: ApplicationEventType[] = ['offer', 'rejected'];
+export const closingEventTypes: ApplicationEventType[] = ['offer', 'rejected', 'withdrawn'];
 
 // Sortable key for an event: date, then time of day (untimed events sort first)
 export const eventSortKey = (e: ApplicationEvent) => `${e.date} ${e.time ?? ''}`;

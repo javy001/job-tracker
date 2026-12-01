@@ -21,7 +21,8 @@ export type ApplicationEventType =
   | 'coding_interview'
   | 'onsite'
   | 'offer'
-  | 'rejected';
+  | 'rejected'
+  | 'withdrawn'; // I chose not to move forward
 
 export interface ApplicationEvent {
   type: ApplicationEventType;

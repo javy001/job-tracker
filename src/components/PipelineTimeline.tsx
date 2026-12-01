@@ -34,7 +34,7 @@ const toNoon = (date: dayjs.ConfigType) =>
 const isClosed = (d: JobApplication) =>
   d.events.some((e) => closingEventTypes.includes(e.type));
 
-// Applications stay in the pipeline until an offer or rejection, otherwise through
+// Applications stay in the pipeline until an offer, rejection, or withdrawal, otherwise through
 // today or their latest scheduled event, whichever is later
 const getEndDate = (d: JobApplication, today: Date) => {
   const events = isClosed(d)
@@ -51,7 +51,7 @@ export function PipelineTimeline() {
   const [width, setWidth] = React.useState(900);
   const [eventFilter, setEventFilter] = React.useState<EventFilter>('with_events');
   // Event types toggled off in the legend; applications with any of these are hidden
-  const [hiddenEventTypes, setHiddenEventTypes] = React.useState<Set<string>>(new Set(['rejected']));
+  const [hiddenEventTypes, setHiddenEventTypes] = React.useState<Set<string>>(new Set(['rejected', 'withdrawn']));
   const containerRef = React.useRef<HTMLDivElement>(null);
 
   // Track the container's width so the chart fills it and resizes with the window

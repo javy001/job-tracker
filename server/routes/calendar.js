@@ -262,7 +262,7 @@ const isValidSlot = (x) =>
   (x.time == null || /^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)) &&
   (x.duration == null || (Number.isInteger(x.duration) && x.duration > 0 && x.duration <= 1440));
 
-const VALID_TYPES = ['phone_screen', 'technical_screen', 'coding_interview', 'onsite', 'offer', 'rejected'];
+const VALID_TYPES = ['phone_screen', 'technical_screen', 'coding_interview', 'onsite', 'offer', 'rejected', 'withdrawn'];
 
 // --- POST /api/calendar/invites/link: add an invite as an application event ---
 router.post('/calendar/invites/link', async (req, res) => {

@@ -138,11 +138,11 @@ export function WeekCalendar() {
   }, []);
   const nowMinutes = now.hour() * 60 + now.minute();
 
-  // Group every event by its YYYY-MM-DD date, leaving out rejections
+  // Group every event by its YYYY-MM-DD date, leaving out rejections and withdrawals
   const eventsByDate = new Map<string, CalendarEvent[]>();
   for (const application of data) {
     for (const event of application.events) {
-      if (event.type === 'rejected') continue;
+      if (event.type === 'rejected' || event.type === 'withdrawn') continue;
       const key = dayjs(event.date).format('YYYY-MM-DD');
       eventsByDate.set(key, [...(eventsByDate.get(key) ?? []), { application, event }]);
     }

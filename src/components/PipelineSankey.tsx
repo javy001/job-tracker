@@ -73,6 +73,7 @@ const getPath = (d: JobApplication): NodeId[] => {
   const stages = stageOrder.filter((t) => types.has(t));
   let outcome: NodeId;
   if (types.has('offer')) outcome = 'offer';
+  else if (types.has('withdrawn')) outcome = 'withdrawn';
   else if (types.has('rejected')) outcome = 'rejected';
   else if (stages.length > 0) outcome = 'in_progress';
   else outcome = 'no_response';
@@ -310,7 +311,7 @@ export function PipelineSankey() {
 
   // Outcome breakdown for the pinned selection, e.g. "2 offers · 3 rejected"
   const outcomeSummary = selectedApps
-    ? (['offer', 'rejected', 'in_progress', 'no_response'] as NodeId[])
+    ? (['offer', 'rejected', 'withdrawn', 'in_progress', 'no_response'] as NodeId[])
         .map((id) => ({ id, n: selectedApps.filter((a) => getPath(a).at(-1) === id).length }))
         .filter(({ n }) => n > 0)
     : [];
