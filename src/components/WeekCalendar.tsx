@@ -16,8 +16,12 @@ import { UpdateApplicationModal } from './UpdateApplicationModal';
 import { CalendarInvitesButton } from './CalendarInvites';
 import { useApplications } from '../hooks/useApplications';
 import { Section } from './Section';
+import { useBookings, type Booking } from '../hooks/useBookings';
+import { BookingDialog, ShareAvailabilityButton } from './Bookings';
 
 const barColor = 'var(--subtle-foreground)';
+// Meetings recruiters booked from the shared availability page
+const bookingColor = '#e377c2';
 // Private mode uses the app accent (matching the active Private toggle) so the
 // shared availability view still looks lively without revealing event types
 const privateColor = 'var(--primary)';
@@ -60,8 +64,10 @@ const useIsMobile = () => {
   return isMobile;
 };
 
+// An application's event, or a booking shown the same way (then `application` is absent)
 interface CalendarEvent {
-  application: JobApplication;
+  application?: JobApplication;
+  booking?: Booking;
   event: ApplicationEvent;
 }
 
@@ -132,6 +138,8 @@ const layoutDay = (events: CalendarEvent[]): PlacedEvent[] => {
 
 export function WeekCalendar() {
   const { data = [] } = useApplications();
+  const { data: bookings = [] } = useBookings();
+  const [openBooking, setOpenBooking] = React.useState<Booking>();
   const isMobile = useIsMobile();
   const [monday, setMonday] = React.useState(getDefaultMonday);
   // First day shown on phones; moves a day at a time
@@ -196,6 +204,22 @@ export function WeekCalendar() {
     }
   }
 
+  // Bookings are instants; place them by this browser's clock like everything else
+  for (const booking of bookings) {
+    const start = dayjs(booking.starts_at);
+    const key = start.format('YYYY-MM-DD');
+    const event: ApplicationEvent = {
+      type: 'phone_screen',
+      date: key,
+      time: start.format('HH:mm'),
+      duration: booking.duration,
+    };
+    eventsByDate.set(key, [...(eventsByDate.get(key) ?? []), { booking, event }]);
+  }
+
+  const openEvent = (e: CalendarEvent) =>
+    e.booking ? setOpenBooking(e.booking) : setClicked(e);
+
   // Within each day, list events in time-of-day order (untimed events first)
   for (const events of eventsByDate.values()) {
     events.sort((a, b) => eventSortKey(a.event).localeCompare(eventSortKey(b.event)));
@@ -252,13 +276,15 @@ export function WeekCalendar() {
     ? `${firstDay.format('MMM D')} – ${lastDay.format('MMM D')}`
     : `${monday.format('MMM D')} – ${lastDay.format('MMM D, YYYY')}`;
 
-  const eventColor = (event: ApplicationEvent) =>
-    isPrivate ? privateColor : (eventTypes[event.type]?.color ?? barColor);
+  const eventColor = ({ event, booking }: CalendarEvent) =>
+    isPrivate ? privateColor : booking ? bookingColor : (eventTypes[event.type]?.color ?? barColor);
 
-  const renderEventBody = ({ application, event }: CalendarEvent, showTime: boolean) =>
-    isPrivate ? (
+  const renderEventBody = ({ application, event, booking }: CalendarEvent, showTime: boolean) =>
+    isPrivate || booking ? (
       <>
-        <div className="font-medium">Busy</div>
+        <div className="truncate font-medium">
+          {isPrivate ? 'Busy' : `Booked: ${booking!.company || booking!.name}`}
+        </div>
         {showTime && event.time && (
           <div className="text-muted-foreground">
             {formatEventTime(event)} · {formatDuration(eventDuration(event))}
@@ -267,14 +293,14 @@ export function WeekCalendar() {
       </>
     ) : (
       <>
-        <div className="truncate font-medium">{application.name}</div>
+        <div className="truncate font-medium">{application?.name}</div>
         {showTime && event.time && (
           <div className="text-muted-foreground">
             {formatEventTime(event)} · {formatDuration(eventDuration(event))}
           </div>
         )}
         <div className="truncate">{eventTypes[event.type]?.label ?? event.type}</div>
-        <div className="truncate text-subtle-foreground">{application.role}</div>
+        <div className="truncate text-subtle-foreground">{application?.role}</div>
       </>
     );
 
@@ -290,6 +316,7 @@ export function WeekCalendar() {
         <EyeOffIcon />
         <span className="hidden sm:inline">Private</span>
       </Button>
+      <ShareAvailabilityButton />
       <CalendarInvitesButton />
       <Button variant="ghost" onClick={goToNow}>
         {isMobile ? 'Today' : 'This week'}
@@ -318,7 +345,8 @@ export function WeekCalendar() {
 
   return (
     <Section title="Upcoming events" actions={actions}>
-      {clicked && (
+      {openBooking && <BookingDialog booking={openBooking} onClose={() => setOpenBooking(undefined)} />}
+      {clicked?.application && (
         <UpdateApplicationModal
           open
           onClose={() => setClicked(undefined)}
@@ -355,8 +383,8 @@ export function WeekCalendar() {
                 <div
                   key={i}
                   className={eventBlock}
-                  style={eventBlockStyle(eventColor(e.event))}
-                  onClick={() => setClicked(e)}
+                  style={eventBlockStyle(eventColor(e))}
+                  onClick={() => openEvent(e)}
                 >
                   {renderEventBody(e, false)}
                 </div>
@@ -409,18 +437,18 @@ export function WeekCalendar() {
                     key={i}
                     className={cn(eventBlock, 'absolute box-border overflow-hidden px-1.5 py-1 leading-tight')}
                     title={
-                      isPrivate
-                        ? `Busy · ${formatEventTime(e.event)} · ${formatDuration(eventDuration(e.event))}`
-                        : `${eventTypes[e.event.type]?.label ?? e.event.type} · ${formatEventTime(e.event)} · ${formatDuration(eventDuration(e.event))}\n${e.application.name ?? ''}`
+                      isPrivate || e.booking
+                        ? `${isPrivate ? 'Busy' : `Booked: ${e.booking!.name}`} · ${formatEventTime(e.event)} · ${formatDuration(eventDuration(e.event))}`
+                        : `${eventTypes[e.event.type]?.label ?? e.event.type} · ${formatEventTime(e.event)} · ${formatDuration(eventDuration(e.event))}\n${e.application?.name ?? ''}`
                     }
                     style={{
-                      ...eventBlockStyle(eventColor(e.event)),
+                      ...eventBlockStyle(eventColor(e)),
                       top: (e.start - gridStart) * pxPerMinute,
                       height,
                       left: `calc(${(e.column / e.columns) * 100}% + 2px)`,
                       width: `calc(${100 / e.columns}% - 4px)`,
                     }}
-                    onClick={() => setClicked({ application: e.application, event: e.event })}
+                    onClick={() => openEvent(e)}
                   >
                     {renderEventBody(e, true)}
                   </div>
