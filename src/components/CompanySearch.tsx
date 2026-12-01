@@ -43,7 +43,7 @@ export function CompanySearch({ value, onChange }: Props) {
             onFocus={() => setOpen(true)}
             onBlur={() => setOpen(false)}
             placeholder="Search by company"
-            className="h-full w-full min-w-0 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+            className="h-full w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-[13px]"
           />
           {value && (
             <Button

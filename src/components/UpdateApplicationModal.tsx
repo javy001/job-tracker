@@ -188,6 +188,8 @@ export function UpdateApplicationModal({ open, onClose, data, focusEvent }: Prop
       <DialogContent
         aria-describedby={undefined}
         className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-[560px]"
+        // On touch screens, focusing the first field would pop up the keyboard over the form
+        onOpenAutoFocus={(e) => window.matchMedia('(pointer: coarse)').matches && e.preventDefault()}
       >
         <DialogHeader>
           <DialogTitle className="text-base">Edit application</DialogTitle>
@@ -312,11 +314,12 @@ export function UpdateApplicationModal({ open, onClose, data, focusEvent }: Prop
                   <Trash2Icon />
                 </Button>
               </div>
-              <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2">
+              {/* Phones: date on its own line, time and duration below it */}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]">
                 <DatePicker
                   value={dayjs(e.date)}
                   onChange={(val) => updateEvent(e._id, { date: val.format('YYYY-MM-DD') })}
-                  className="bg-background"
+                  className="col-span-2 bg-background sm:col-span-1"
                 />
                 <TimePicker
                   value={e.time ?? null}

@@ -37,11 +37,15 @@ function App() {
           </div>
           <CompanySearch value={search} onChange={setSearch} />
           <div className="ml-auto flex items-center gap-1.5">
-            <Button variant="ghost" onClick={() => setShowFlashcards(true)}>
+            <Button
+              variant="ghost"
+              aria-label="Study flashcards"
+              onClick={() => setShowFlashcards(true)}
+            >
               <BookOpen />
               <span className="hidden sm:inline">Study flashcards</span>
             </Button>
-            <Button onClick={() => setShowModal(true)}>
+            <Button aria-label="Add application" onClick={() => setShowModal(true)}>
               <Plus />
               <span className="hidden sm:inline">Add application</span>
             </Button>

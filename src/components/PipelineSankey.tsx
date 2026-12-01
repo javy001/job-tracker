@@ -9,7 +9,8 @@ import { useApplications } from '../hooks/useApplications';
 import type { ApplicationEventType, JobApplication } from '../types';
 import { eventTypes } from '../eventTypes';
 
-const minWidth = 400;
+// Below this the stage labels collide, so narrower screens scroll the chart sideways
+const minWidth = 640;
 const height = 320;
 const margins = { top: 10, bottom: 10, left: 10, right: 10 };
 const nodeWidth = 12;
@@ -117,9 +118,11 @@ export function PipelineSankey() {
   const [clickedRow, setClickedRow] = React.useState<JobApplication>();
   const [pointer, setPointer] = React.useState({ x: 0, y: 0 });
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
 
+  // Fill the available width (measured on the scroll wrapper, not the chart inside it)
   React.useEffect(() => {
-    const el = containerRef.current;
+    const el = scrollRef.current;
     if (!el) return;
     const observer = new ResizeObserver(([entry]) => {
       setWidth(Math.max(Math.floor(entry.contentRect.width), minWidth));
@@ -381,36 +384,38 @@ export function PipelineSankey() {
           data={clickedRow}
         />
       )}
-      <div ref={containerRef} className="relative">
-        {graph ? (
-          <svg
-            height={height}
-            width={width}
-            className="block"
-            // Clicking empty space clears the selection
-            onClick={(e) => e.target === e.currentTarget && setSelected(undefined)}
-          >
-            <g>{links}</g>
-            <g>{nodes}</g>
-          </svg>
-        ) : (
-          <div className="py-8 text-center text-xs text-muted-foreground">No applications yet</div>
-        )}
-        {tooltip && (
-          <div
-            style={{
-              position: 'absolute',
-              top: pointer.y - 12,
-              left: pointer.x,
-              transform: 'translate(-50%, -100%)',
-              pointerEvents: 'none',
-              zIndex: 5,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <Card>{tooltip}</Card>
-          </div>
-        )}
+      <div ref={scrollRef} className="overflow-x-auto">
+        <div ref={containerRef} className="relative w-max">
+          {graph ? (
+            <svg
+              height={height}
+              width={width}
+              className="block"
+              // Clicking empty space clears the selection
+              onClick={(e) => e.target === e.currentTarget && setSelected(undefined)}
+            >
+              <g>{links}</g>
+              <g>{nodes}</g>
+            </svg>
+          ) : (
+            <div className="py-8 text-center text-xs text-muted-foreground">No applications yet</div>
+          )}
+          {tooltip && (
+            <div
+              style={{
+                position: 'absolute',
+                top: pointer.y - 12,
+                left: pointer.x,
+                transform: 'translate(-50%, -100%)',
+                pointerEvents: 'none',
+                zIndex: 5,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <Card>{tooltip}</Card>
+            </div>
+          )}
+        </div>
       </div>
       {details}
     </Section>

@@ -10,8 +10,14 @@ import * as d3 from 'd3';
 import dayjs from 'dayjs';
 
 const rowHeight = 26;
-const minWidth = 400;
-const margins = { top: 20, bottom: 30, left: 180, right: 20 };
+const minWidth = 280;
+const wideMargins = { top: 20, bottom: 30, left: 180, right: 20 };
+// Phones get a narrower company-name column so the timeline itself has room
+const NARROW_WIDTH = 640;
+const narrowMargins = { ...wideMargins, left: 96, right: 12 };
+const NARROW_NAME_CHARS = 13;
+// Phones scroll the chart sideways at this width rather than squeezing it into the screen
+const NARROW_CHART_WIDTH = 720;
 const fontSize = 12;
 
 // Fallback dot color for unknown event types; axis/text/bar colors come from theme classes
@@ -48,18 +54,20 @@ const getEndDate = (d: JobApplication, today: Date) => {
 export function PipelineTimeline() {
   const [tooltipData, setTooltipData] = React.useState<JobApplication>();
   const [clickedRow, setClickedRow] = React.useState<JobApplication>();
-  const [width, setWidth] = React.useState(900);
+  // Width available on screen; the chart may be wider and scroll on phones
+  const [available, setAvailable] = React.useState(900);
   const [eventFilter, setEventFilter] = React.useState<EventFilter>('with_events');
   // Event types toggled off in the legend; applications with any of these are hidden
   const [hiddenEventTypes, setHiddenEventTypes] = React.useState<Set<string>>(new Set(['rejected', 'withdrawn']));
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
 
-  // Track the container's width so the chart fills it and resizes with the window
+  // Track the available width so the chart fills it and resizes with the window
   React.useEffect(() => {
-    const el = containerRef.current;
+    const el = scrollRef.current;
     if (!el) return;
     const observer = new ResizeObserver(([entry]) => {
-      setWidth(Math.max(Math.floor(entry.contentRect.width), minWidth));
+      setAvailable(Math.floor(entry.contentRect.width));
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -67,6 +75,14 @@ export function PipelineTimeline() {
 
   const data = useApplications();
   const today = toNoon(undefined);
+  const narrow = available < NARROW_WIDTH;
+  const m = narrow ? narrowMargins : wideMargins;
+  const width = Math.max(available, narrow ? NARROW_CHART_WIDTH : minWidth);
+  // Long company names are shortened on phones; the full name is in the row's tooltip
+  const rowLabel = (name: string | null) =>
+    narrow && name && name.length > NARROW_NAME_CHARS
+      ? `${name.slice(0, NARROW_NAME_CHARS - 1)}…`
+      : name;
 
   const applications = (data.data ?? [])
     .filter((d) => {
@@ -79,7 +95,14 @@ export function PipelineTimeline() {
 
   const totalCount = data.data?.length ?? 0;
 
-  const height = margins.top + margins.bottom + applications.length * rowHeight;
+  // On phones, open scrolled to the right end, where today and the latest activity are
+  const hasRows = applications.length > 0;
+  React.useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (narrow && el) el.scrollLeft = el.scrollWidth;
+  }, [narrow, hasRows]);
+
+  const height = m.top + m.bottom + applications.length * rowHeight;
 
   const xMin =
     d3.min(applications, (d) => dayjs(d.date_applied).startOf('day').toDate()) ?? today;
@@ -95,22 +118,22 @@ export function PipelineTimeline() {
   const xScale = d3
     .scaleTime()
     .domain([xMin, xMax])
-    .range([margins.left, width - margins.right]);
+    .range([m.left, width - m.right]);
 
   // Keyed by id so two applications to the same company get separate rows
   const yScale = d3
     .scaleBand()
     .domain(applications.map((d) => d.id))
-    .range([margins.top, height - margins.bottom])
+    .range([m.top, height - m.bottom])
     .padding(0.3);
 
   const yAxis = (
     <g>
       <line
-        x1={margins.left}
-        y1={margins.top}
-        x2={margins.left}
-        y2={height - margins.bottom}
+        x1={m.left}
+        y1={m.top}
+        x2={m.left}
+        y2={height - m.bottom}
         className="stroke-border-strong"
       />
       {applications.map((d) => {
@@ -118,19 +141,19 @@ export function PipelineTimeline() {
         return (
           <g key={`${d.id}-ytick`}>
             <text
-              x={margins.left - 5}
+              x={m.left - 5}
               y={yPos}
               textAnchor="end"
               fontSize={fontSize}
               dy={3}
               className="fill-subtle-foreground"
             >
-              {d.name}
+              {rowLabel(d.name)}
             </text>
             <line
-              x1={margins.left - 5}
+              x1={m.left - 5}
               y1={yPos}
-              x2={margins.left}
+              x2={m.left}
               y2={yPos}
               className="stroke-border-strong"
             />
@@ -143,19 +166,19 @@ export function PipelineTimeline() {
   const xAxis = (
     <g>
       <line
-        x1={margins.left}
-        y1={height - margins.bottom}
-        x2={width - margins.right}
-        y2={height - margins.bottom}
+        x1={m.left}
+        y1={height - m.bottom}
+        x2={width - m.right}
+        y2={height - m.bottom}
         className="stroke-border-strong"
       />
       {xScale
-        .ticks(Math.max(Math.floor((width - margins.left) / 90), 2))
+        .ticks(Math.max(Math.floor((width - m.left) / 90), 2))
         // Day grain only: drop sub-day ticks when the range is short
         .filter((t) => t.getHours() === 0)
         .map((t, i) => {
           const xPos = xScale(toNoon(t));
-          const yPos = height - margins.bottom;
+          const yPos = height - m.bottom;
           return (
             <g key={`${i}-xtick`}>
               <line x1={xPos} y1={yPos} x2={xPos} y2={yPos + 5} className="stroke-border-strong" />
@@ -192,9 +215,9 @@ export function PipelineTimeline() {
         <rect
           key={band.key}
           x={band.x}
-          y={margins.top}
+          y={m.top}
           width={band.width}
-          height={height - margins.top - margins.bottom}
+          height={height - m.top - m.bottom}
           className="fill-foreground"
           opacity={0.035}
         />
@@ -206,15 +229,15 @@ export function PipelineTimeline() {
     <g>
       <line
         x1={xScale(today)}
-        y1={margins.top}
+        y1={m.top}
         x2={xScale(today)}
-        y2={height - margins.bottom}
+        y2={height - m.bottom}
         className="stroke-border-strong"
         strokeDasharray="4 3"
       />
       <text
         x={xScale(today)}
-        y={margins.top - 6}
+        y={m.top - 6}
         fontSize={fontSize}
         textAnchor="middle"
         className="fill-subtle-foreground"
@@ -233,10 +256,10 @@ export function PipelineTimeline() {
       <g key={`${d.id}-row`}>
         {tooltipData?.id === d.id && (
           <rect
-            x={margins.left}
+            x={m.left}
             y={y - (yScale.step() - yScale.bandwidth()) / 2}
             height={yScale.step()}
-            width={width - margins.left - margins.right}
+            width={width - m.left - m.right}
             className="fill-foreground"
             opacity={0.06}
           />
@@ -262,10 +285,10 @@ export function PipelineTimeline() {
           />
         ))}
         <rect
-          x={margins.left}
+          x={m.left}
           y={y}
           height={yScale.bandwidth()}
-          width={width - margins.left - margins.right}
+          width={width - m.left - m.right}
           fill={'transparent'}
           style={{ cursor: 'pointer' }}
           onMouseOver={() => {
@@ -292,7 +315,7 @@ export function PipelineTimeline() {
             aria-pressed={selected}
             onClick={() => setEventFilter(value)}
             className={cn(
-              'h-6 cursor-pointer rounded-[5px] px-2.5 text-xs text-muted-foreground transition-colors hover:text-foreground',
+              'h-6 cursor-pointer rounded-[5px] px-2.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground',
               selected && 'bg-background text-foreground shadow-xs dark:bg-accent',
             )}
           >
@@ -312,7 +335,10 @@ export function PipelineTimeline() {
   );
 
   const legend = (
-    <div className="mb-1.5 flex flex-wrap gap-x-3.5 gap-y-1 text-xs" style={{ marginLeft: margins.left }}>
+    <div
+      className="mb-1.5 flex flex-wrap gap-x-3.5 gap-y-1 text-xs"
+      style={{ marginLeft: narrow ? 0 : m.left }}
+    >
       {Object.entries(eventTypes).map(([type, { label, color }]) => {
         const hidden = hiddenEventTypes.has(type);
         return (
@@ -385,7 +411,7 @@ export function PipelineTimeline() {
     <Section
       title="Pipeline"
       actions={
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           {count}
           {filterControl}
         </div>
@@ -399,15 +425,29 @@ export function PipelineTimeline() {
         />
       )}
       {legend}
-      <div ref={containerRef} className="relative">
-        <svg height={height} width={width} className="block">
-          {weekends}
-          {xAxis}
-          {todayLine}
-          {rows}
-          {yAxis}
-        </svg>
-        {tooltip}
+      <div ref={scrollRef} className="overflow-x-auto">
+        <div ref={containerRef} className="relative flex w-max">
+          {/* Company names stay pinned on the left while the chart scrolls under them */}
+          <svg
+            height={height}
+            width={m.left}
+            className="sticky left-0 z-[2] block shrink-0 overflow-visible bg-card"
+          >
+            {yAxis}
+          </svg>
+          <svg
+            height={height}
+            width={width - m.left}
+            viewBox={`${m.left} 0 ${width - m.left} ${height}`}
+            className="block shrink-0"
+          >
+            {weekends}
+            {xAxis}
+            {todayLine}
+            {rows}
+          </svg>
+          {tooltip}
+        </div>
       </div>
     </Section>
   );

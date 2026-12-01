@@ -44,6 +44,22 @@ const getDefaultMonday = () => {
   return getMonday(today).add(isWeekend ? 1 : 0, 'week');
 };
 
+// Phones show two days at a time (like Calendar's 2-day view) instead of the workweek
+const MOBILE_QUERY = '(max-width: 639px)';
+const MOBILE_DAYS = 2;
+const SWIPE_MIN_PX = 50;
+
+const useIsMobile = () => {
+  const [isMobile, setIsMobile] = React.useState(() => window.matchMedia(MOBILE_QUERY).matches);
+  React.useEffect(() => {
+    const query = window.matchMedia(MOBILE_QUERY);
+    const onChange = () => setIsMobile(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+  return isMobile;
+};
+
 interface CalendarEvent {
   application: JobApplication;
   event: ApplicationEvent;
@@ -66,8 +82,10 @@ const VISIBLE_HOURS = 9;
 const PX_PER_HOUR = 65;
 const pxPerMinute = PX_PER_HOUR / 60;
 // Header and grid share column widths; the stable scrollbar gutter on both keeps them aligned
-const gridColumns =
-  'grid grid-cols-[44px_repeat(5,minmax(0,1fr))] gap-x-2 [scrollbar-gutter:stable]';
+const gridColumns = 'grid gap-x-2 [scrollbar-gutter:stable]';
+const gridTemplate = (dayCount: number) => ({
+  gridTemplateColumns: `44px repeat(${dayCount}, minmax(0, 1fr))`,
+});
 
 const toMinutes = (time: string) => {
   const [h, m] = time.split(':').map(Number);
@@ -114,7 +132,10 @@ const layoutDay = (events: CalendarEvent[]): PlacedEvent[] => {
 
 export function WeekCalendar() {
   const { data = [] } = useApplications();
+  const isMobile = useIsMobile();
   const [monday, setMonday] = React.useState(getDefaultMonday);
+  // First day shown on phones; moves a day at a time
+  const [mobileStart, setMobileStart] = React.useState(() => dayjs().startOf('day'));
   const [clicked, setClicked] = React.useState<CalendarEvent>();
   const [isPrivate, setIsPrivate] = React.useState(readPrivate);
   const togglePrivate = () =>
@@ -127,7 +148,34 @@ export function WeekCalendar() {
       return !p;
     });
 
-  const days = Array.from({ length: 5 }, (_, i) => monday.add(i, 'day'));
+  const firstDay = isMobile ? mobileStart : monday;
+  const days = Array.from({ length: isMobile ? MOBILE_DAYS : 5 }, (_, i) => firstDay.add(i, 'day'));
+
+  // Previous/next: a day at a time on phones, a week at a time otherwise
+  const goBack = () =>
+    isMobile ? setMobileStart((d) => d.subtract(1, 'day')) : setMonday((m) => m.subtract(1, 'week'));
+  const goForward = () =>
+    isMobile ? setMobileStart((d) => d.add(1, 'day')) : setMonday((m) => m.add(1, 'week'));
+  const goToNow = () =>
+    isMobile ? setMobileStart(dayjs().startOf('day')) : setMonday(getDefaultMonday());
+
+  // Horizontal swipes on the grid page through days on phones; vertical ones still scroll
+  const touchStart = React.useRef<{ x: number; y: number }>(undefined);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    touchStart.current = { x: t.clientX, y: t.clientY };
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStart.current;
+    touchStart.current = undefined;
+    if (!isMobile || !start) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0) goForward();
+    else goBack();
+  };
   const today = dayjs().format('YYYY-MM-DD');
 
   // Re-render every minute so the current-time line keeps moving
@@ -177,9 +225,12 @@ export function WeekCalendar() {
     // A little headroom so the hour label at the top isn't clipped
     scrollRef.current.scrollTop = Math.max(0, (firstHour - gridStart) * pxPerMinute - 8);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on week change or first data load, not on every refresh
-  }, [monday.valueOf(), data.length > 0]);
+  }, [firstDay.valueOf(), isMobile, data.length > 0]);
 
-  const weekLabel = `${monday.format('MMM D')} – ${days[4].format('MMM D, YYYY')}`;
+  const lastDay = days[days.length - 1];
+  const weekLabel = isMobile
+    ? `${firstDay.format('MMM D')} – ${lastDay.format('MMM D')}`
+    : `${monday.format('MMM D')} – ${lastDay.format('MMM D, YYYY')}`;
 
   const eventColor = (event: ApplicationEvent) =>
     isPrivate ? privateColor : (eventTypes[event.type]?.color ?? barColor);
@@ -217,28 +268,28 @@ export function WeekCalendar() {
         className={cn(isPrivate && 'text-primary dark:text-[#9db2ff]')}
       >
         <EyeOffIcon />
-        Private
+        <span className="hidden sm:inline">Private</span>
       </Button>
       <CalendarInvitesButton />
-      <Button variant="ghost" onClick={() => setMonday(getDefaultMonday())}>
-        This week
+      <Button variant="ghost" onClick={goToNow}>
+        {isMobile ? 'Today' : 'This week'}
       </Button>
       <Button
         variant="ghost"
         size="icon"
-        aria-label="Previous week"
-        onClick={() => setMonday((m) => m.subtract(1, 'week'))}
+        aria-label={isMobile ? 'Previous day' : 'Previous week'}
+        onClick={goBack}
       >
         <ChevronLeftIcon />
       </Button>
-      <span className="min-w-[170px] text-center text-[13px] font-medium tabular-nums">
+      <span className="min-w-[110px] text-center text-[13px] font-medium tabular-nums sm:min-w-[170px]">
         {weekLabel}
       </span>
       <Button
         variant="ghost"
         size="icon"
-        aria-label="Next week"
-        onClick={() => setMonday((m) => m.add(1, 'week'))}
+        aria-label={isMobile ? 'Next day' : 'Next week'}
+        onClick={goForward}
       >
         <ChevronRightIcon />
       </Button>
@@ -255,7 +306,7 @@ export function WeekCalendar() {
           focusEvent={clicked.event}
         />
       )}
-      <div className={cn(gridColumns, 'mb-1 overflow-hidden')}>
+      <div className={cn(gridColumns, 'mb-1 overflow-hidden')} style={gridTemplate(days.length)}>
         <div />
         {days.map((day) => {
           const key = day.format('YYYY-MM-DD');
@@ -298,7 +349,9 @@ export function WeekCalendar() {
       <div
         ref={scrollRef}
         className={cn(gridColumns, 'overflow-y-auto')}
-        style={{ maxHeight: VISIBLE_HOURS * PX_PER_HOUR }}
+        style={{ ...gridTemplate(days.length), maxHeight: VISIBLE_HOURS * PX_PER_HOUR }}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
       >
         <div className="relative" style={{ height: gridHeight }}>
           {hours.map((h, i) => (
