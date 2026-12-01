@@ -1,9 +1,10 @@
 import React from 'react';
-import { BookOpen, BriefcaseBusiness, Moon, Plus, Sun } from 'lucide-react';
+import { BookOpen, BriefcaseBusiness, LogOut, Moon, Plus, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTheme } from '@/lib/theme';
+import { authClient } from '@/lib/auth';
 import { CompanySearchContext } from './hooks/useApplications';
 import { AddApplicationModal } from './components/AddApplicationModal';
 import { JobsTable } from './components/JobsTable';
@@ -56,6 +57,19 @@ function App() {
                 </Button>
               </TooltipTrigger>
               <TooltipContent>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Sign out"
+                  onClick={() => authClient.signOut()}
+                >
+                  <LogOut />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Sign out</TooltipContent>
             </Tooltip>
           </div>
         </div>
