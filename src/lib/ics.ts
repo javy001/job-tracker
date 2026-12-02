@@ -6,6 +6,7 @@ interface IcsEvent {
   minutes: number;
   title: string;
   description?: string;
+  location?: string; // e.g. a Google Meet link
 }
 
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -26,6 +27,7 @@ export function downloadIcs(event: IcsEvent, filename: string) {
     `DTEND:${stamp(end)}`,
     `SUMMARY:${escape(event.title)}`,
     event.description ? `DESCRIPTION:${escape(event.description)}` : '',
+    event.location ? `LOCATION:${escape(event.location)}` : '',
     'END:VEVENT',
     'END:VCALENDAR',
   ]

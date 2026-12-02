@@ -1,6 +1,6 @@
 import React from 'react';
 import dayjs from 'dayjs';
-import { CalendarPlus, Check, ExternalLink, Link2, Trash2 } from 'lucide-react';
+import { CalendarPlus, Check, ExternalLink, Link2, Trash2, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -64,13 +64,14 @@ export function BookingDialog({ booking, onClose }: { booking: Booking; onClose:
         start: start.toDate(),
         minutes: booking.duration,
         title: `Call with ${who}`,
-        description: [booking.email, booking.notes].filter(Boolean).join('\n\n'),
+        description: [booking.meet_url, booking.email, booking.notes].filter(Boolean).join('\n\n'),
+        location: booking.meet_url ?? undefined,
       },
       'booking.ics',
     );
 
   const cancelBooking = () => {
-    if (!confirm(`Cancel the meeting with ${booking.name}? Its time opens up again on your shared page. Let them know separately.`)) return;
+    if (!confirm(`Cancel the meeting with ${booking.name}? Its time opens up again on your shared page. ${booking.meet_url ? 'Google will email them the cancellation.' : 'Let them know separately.'}`)) return;
     cancel.mutate(booking.id, { onSuccess: onClose });
   };
 
@@ -91,6 +92,16 @@ export function BookingDialog({ booking, onClose }: { booking: Booking; onClose:
               {booking.email}
             </a>
           </dd>
+          {booking.meet_url && (
+            <>
+              <dt className="text-muted-foreground">Meet</dt>
+              <dd className="truncate">
+                <a className="text-primary hover:underline dark:text-[#9db2ff]" href={booking.meet_url} target="_blank" rel="noreferrer">
+                  {booking.meet_url.replace(/^https:\/\//, '')}
+                </a>
+              </dd>
+            </>
+          )}
           {booking.notes && (
             <>
               <dt className="text-muted-foreground">Notes</dt>
@@ -101,8 +112,9 @@ export function BookingDialog({ booking, onClose }: { booking: Booking; onClose:
           <dd>{dayjs(booking.created_at).format('MMM D, h:mm A')}</dd>
         </dl>
         <p className="text-xs text-muted-foreground">
-          This time is blocked on your shared page. Add it to your calendar and send {booking.name} an
-          invite with the call details.
+          {booking.meet_url
+            ? `It's on your Google Calendar, and ${booking.name} was sent an invite with the Meet link.`
+            : `This time is blocked on your shared page. Add it to your calendar and send ${booking.name} an invite with the call details.`}
         </p>
         {cancel.error && <p className="text-sm text-destructive">{cancel.error.message}</p>}
         <DialogFooter className="gap-2 sm:justify-between">
@@ -115,9 +127,17 @@ export function BookingDialog({ booking, onClose }: { booking: Booking; onClose:
                 <ExternalLink /> Email
               </a>
             </Button>
-            <Button onClick={addToCalendar}>
-              <CalendarPlus /> Add to calendar
-            </Button>
+            {booking.meet_url ? (
+              <Button asChild>
+                <a href={booking.meet_url} target="_blank" rel="noreferrer">
+                  <Video /> Join Meet
+                </a>
+              </Button>
+            ) : (
+              <Button onClick={addToCalendar}>
+                <CalendarPlus /> Add to calendar
+              </Button>
+            )}
           </div>
         </DialogFooter>
       </DialogContent>

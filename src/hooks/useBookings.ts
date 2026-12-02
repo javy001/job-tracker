@@ -9,6 +9,7 @@ export interface Booking {
   email: string;
   company: string;
   notes: string;
+  meet_url: string | null; // Google Meet link, when the calendar invite was created
   created_at: string;
 }
 

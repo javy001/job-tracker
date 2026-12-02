@@ -98,7 +98,7 @@ export function AvailabilityPage() {
   const [useOwnerZone, setUseOwnerZone] = React.useState(false);
   const [selectedDay, setSelectedDay] = React.useState<string>();
   const [picked, setPicked] = React.useState<number>();
-  const [booked, setBooked] = React.useState<{ id: string; start: number; minutes: number }>();
+  const [booked, setBooked] = React.useState<{ id: string; start: number; minutes: number; meetUrl: string | null }>();
 
   React.useEffect(() => {
     document.title = data?.name ? `Book time with ${data.name}` : 'Availability';
@@ -155,6 +155,14 @@ export function AvailabilityPage() {
             {formatDuration(booked.minutes)} with {data.name || 'me'}. You'll get a calendar invite
             with the call details.
           </p>
+          {booked.meetUrl && (
+            <p className="text-sm">
+              Google Meet:{' '}
+              <a className="text-primary hover:underline dark:text-[#9db2ff]" href={booked.meetUrl} target="_blank" rel="noreferrer">
+                {booked.meetUrl.replace(/^https:\/\//, '')}
+              </a>
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
@@ -165,6 +173,8 @@ export function AvailabilityPage() {
                     start: new Date(booked.start),
                     minutes: booked.minutes,
                     title: `Call with ${data.name || 'candidate'}`,
+                    location: booked.meetUrl ?? undefined,
+                    description: booked.meetUrl ? `Join with Google Meet: ${booked.meetUrl}` : undefined,
                   },
                   'meeting.ics',
                 )
@@ -293,9 +303,9 @@ export function AvailabilityPage() {
           timeZone={timeZone}
           ownerName={data.name}
           onClose={() => setPicked(undefined)}
-          onBooked={(id) => {
+          onBooked={(id, meetUrl) => {
             setPicked(undefined);
-            setBooked({ id, start: picked, minutes: duration });
+            setBooked({ id, start: picked, minutes: duration, meetUrl });
           }}
           onTaken={() => refetch()}
         />
@@ -319,7 +329,7 @@ interface BookingDialogProps {
   timeZone: string;
   ownerName: string;
   onClose: () => void;
-  onBooked: (id: string) => void;
+  onBooked: (id: string, meetUrl: string | null) => void;
   onTaken: () => void;
 }
 
@@ -353,7 +363,7 @@ function BookingDialog({ token, start, minutes, timeZone, ownerName, onClose, on
         return;
       }
       if (!res.ok) throw new Error(body.error ?? 'Could not book that time');
-      onBooked(body.booking.id);
+      onBooked(body.booking.id, body.booking.meet_url ?? null);
     } catch (err) {
       setError((err as Error).message);
     } finally {

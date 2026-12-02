@@ -8,6 +8,7 @@ import {
   fitsFree,
   freeIntervals,
 } from '../availability.js';
+import { createMeetEvent, deleteEvent } from '../google-calendar.js';
 
 // The shared page lives at /availability/<AVAILABILITY_SHARE_TOKEN>. Without a
 // token set, the page is off. Changing the token revokes every link handed out.
@@ -88,11 +89,26 @@ publicRouter.post('/availability/:token/bookings', async (req, res) => {
     const { rows } = await client.query(
       `INSERT INTO jobs.bookings (starts_at, duration, name, email, company, notes)
        VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, starts_at, duration`,
+       RETURNING id, starts_at, duration, name, email, company, notes`,
       [new Date(start), duration, name, email, company, notes],
     );
     await client.query('COMMIT');
-    res.status(201).json({ booking: rows[0] });
+    const booking = { ...rows[0], meet_url: null };
+    // Calendar event + Meet link. The booking stands even if Google fails.
+    try {
+      const event = await createMeetEvent(booking, await ownerName());
+      if (event) {
+        booking.meet_url = event.meetUrl;
+        await client.query(
+          'UPDATE jobs.bookings SET google_event_id = $1, meet_url = $2 WHERE id = $3',
+          [event.eventId, event.meetUrl, booking.id],
+        );
+      }
+    } catch (err) {
+      console.error('Could not create the Google Calendar event:', err);
+    }
+    const { id, starts_at, meet_url } = booking;
+    res.status(201).json({ booking: { id, starts_at, duration, meet_url } });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error(err);
@@ -130,11 +146,17 @@ ownerRouter.get('/bookings', async (req, res) => {
 ownerRouter.post('/bookings/:id/cancel', async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(404).json({ error: 'Booking not found' });
   try {
-    const { rowCount } = await pool.query(
-      'UPDATE jobs.bookings SET cancelled_at = now() WHERE id = $1 AND cancelled_at IS NULL',
+    const { rows } = await pool.query(
+      `UPDATE jobs.bookings SET cancelled_at = now() WHERE id = $1 AND cancelled_at IS NULL
+       RETURNING google_event_id`,
       [req.params.id],
     );
-    if (rowCount === 0) return res.status(404).json({ error: 'Booking not found' });
+    if (rows.length === 0) return res.status(404).json({ error: 'Booking not found' });
+    if (rows[0].google_event_id) {
+      await deleteEvent(rows[0].google_event_id).catch((err) =>
+        console.error('Could not delete the Google Calendar event:', err),
+      );
+    }
     res.json({ message: 'Booking cancelled' });
   } catch (err) {
     console.error(err);
