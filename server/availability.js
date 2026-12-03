@@ -1,6 +1,6 @@
 // Free time for the shared availability page: working hours in APP_TIME_ZONE,
-// minus everything on the calendar feeds, the tracker's own timed events, and
-// meetings already booked through the page.
+// minus everything on the calendar feeds, the tracker's own timed events, time
+// blocked off by hand, and meetings already booked through the page.
 import ical from 'node-ical';
 import pool from './db.js';
 
@@ -160,6 +160,14 @@ const applicationBusy = async () => {
   return busy;
 };
 
+// Time blocked off by hand from the week calendar
+const blockBusy = async () => {
+  const { rows } = await pool.query(
+    `SELECT starts_at, ends_at FROM jobs.busy_blocks WHERE ends_at > now() - interval '1 day'`,
+  );
+  return rows.map((r) => ({ start: new Date(r.starts_at).getTime(), end: new Date(r.ends_at).getTime() }));
+};
+
 export const bookingBusy = async (db = pool) => {
   const { rows } = await db.query(
     `SELECT starts_at, duration FROM jobs.bookings
@@ -216,12 +224,13 @@ export const freeIntervals = async ({ bookings } = {}) => {
   if (windows.length === 0) return [];
   const from = windows[0].start;
   const to = windows[windows.length - 1].end;
-  const [feed, apps, booked] = await Promise.all([
+  const [feed, apps, blocks, booked] = await Promise.all([
     cachedFeedBusy(from, to),
     applicationBusy(),
+    blockBusy(),
     bookings ?? bookingBusy(),
   ]);
-  return subtract(windows, [...feed, ...apps, ...booked]);
+  return subtract(windows, [...feed, ...apps, ...blocks, ...booked]);
 };
 
 // Whether a meeting from `start` (ms) lasting `duration` minutes fits in free time

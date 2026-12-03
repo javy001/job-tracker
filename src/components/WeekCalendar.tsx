@@ -1,6 +1,6 @@
 import React from 'react';
 import dayjs from 'dayjs';
-import { ChevronLeftIcon, ChevronRightIcon, EyeOffIcon } from 'lucide-react';
+import { BanIcon, ChevronLeftIcon, ChevronRightIcon, EyeOffIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { eventBlock, eventBlockStyle } from '@/lib/styles';
@@ -19,10 +19,14 @@ import { useApplications } from '../hooks/useApplications';
 import { Section } from './Section';
 import { useBookings, type Booking } from '../hooks/useBookings';
 import { BookingDialog, ShareAvailabilityButton } from './Bookings';
+import { useBlocks, type BusyBlock } from '../hooks/useBlocks';
+import { BlockDialog } from './BlockDialog';
 
 const barColor = 'var(--subtle-foreground)';
 // Meetings recruiters booked from the shared availability page
 const bookingColor = '#e377c2';
+// Time blocked off by hand
+const blockColor = '#64748b';
 // Private mode uses the app accent (matching the active Private toggle) so the
 // shared availability view still looks lively without revealing event types
 const privateColor = 'var(--primary)';
@@ -65,10 +69,12 @@ const useIsMobile = () => {
   return isMobile;
 };
 
-// An application's event, or a booking shown the same way (then `application` is absent)
+// An application's event, or a booking or busy block shown the same way (then
+// `application` is absent)
 interface CalendarEvent {
   application?: JobApplication;
   booking?: Booking;
+  block?: BusyBlock;
   event: ApplicationEvent;
 }
 
@@ -140,7 +146,13 @@ const layoutDay = (events: CalendarEvent[]): PlacedEvent[] => {
 export function WeekCalendar() {
   const { data = [] } = useApplications();
   const { data: bookings = [] } = useBookings();
+  const { data: blocks = [] } = useBlocks();
   const [openBooking, setOpenBooking] = React.useState<Booking>();
+  // The busy block being edited, or where a new one starts
+  const [blockEditor, setBlockEditor] = React.useState<{
+    block?: BusyBlock;
+    initial?: { date: string; time: string };
+  }>();
   const isMobile = useIsMobile();
   const [monday, setMonday] = React.useState(getDefaultMonday);
   // First day shown on phones; moves a day at a time
@@ -218,8 +230,37 @@ export function WeekCalendar() {
     eventsByDate.set(key, [...(eventsByDate.get(key) ?? []), { booking, event }]);
   }
 
+  // Busy blocks, split at midnight when they run into the next day
+  for (const block of blocks) {
+    const end = dayjs(block.ends_at);
+    let start = dayjs(block.starts_at);
+    while (start.isBefore(end)) {
+      const dayEnd = start.startOf('day').add(1, 'day');
+      const segmentEnd = end.isBefore(dayEnd) ? end : dayEnd;
+      const key = start.format('YYYY-MM-DD');
+      const event: ApplicationEvent = {
+        type: 'phone_screen',
+        date: key,
+        time: start.format('HH:mm'),
+        duration: segmentEnd.diff(start, 'minute'),
+      };
+      eventsByDate.set(key, [...(eventsByDate.get(key) ?? []), { block, event }]);
+      start = segmentEnd;
+    }
+  }
+
   const openEvent = (e: CalendarEvent) =>
-    e.booking ? setOpenBooking(e.booking) : setClicked(e);
+    e.booking ? setOpenBooking(e.booking) : e.block ? setBlockEditor({ block: e.block }) : setClicked(e);
+
+  // Clicking empty space in a day starts a new block at that half hour
+  const blockAt = (e: React.MouseEvent<HTMLDivElement>, date: string) => {
+    if (e.target !== e.currentTarget) return;
+    const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+    const minutes = Math.min(23 * 60 + 30, Math.max(0, Math.floor(y / pxPerMinute / 30) * 30));
+    setBlockEditor({
+      initial: { date, time: dayjs().startOf('day').add(minutes, 'minute').format('HH:mm') },
+    });
+  };
 
   // Within each day, list events in time-of-day order (untimed events first)
   for (const events of eventsByDate.values()) {
@@ -277,15 +318,24 @@ export function WeekCalendar() {
     ? `${firstDay.format('MMM D')} – ${lastDay.format('MMM D')}`
     : `${monday.format('MMM D')} – ${lastDay.format('MMM D, YYYY')}`;
 
-  const eventColor = ({ event, booking }: CalendarEvent) =>
-    isPrivate ? privateColor : booking ? bookingColor : (eventTypes[event.type]?.color ?? barColor);
+  const eventColor = ({ event, booking, block }: CalendarEvent) =>
+    isPrivate
+      ? privateColor
+      : booking
+        ? bookingColor
+        : block
+          ? blockColor
+          : (eventTypes[event.type]?.color ?? barColor);
 
-  const renderEventBody = ({ application, event, booking }: CalendarEvent, showTime: boolean) =>
-    isPrivate || booking ? (
+  // Heading of a booking or busy block, or of any event in private mode
+  const summaryLabel = ({ booking, block }: CalendarEvent) =>
+    isPrivate || block ? (!isPrivate && block?.title) || 'Busy' : `Booked: ${booking!.company || booking!.name}`;
+
+  const renderEventBody = (e: CalendarEvent, showTime: boolean) => {
+    const { application, event, booking, block } = e;
+    return isPrivate || booking || block ? (
       <>
-        <div className="truncate font-medium">
-          {isPrivate ? 'Busy' : `Booked: ${booking!.company || booking!.name}`}
-        </div>
+        <div className="truncate font-medium">{summaryLabel(e)}</div>
         {showTime && event.time && (
           <div className="text-muted-foreground">
             {formatEventTime(event)} · {formatDuration(eventDuration(event))}
@@ -304,6 +354,7 @@ export function WeekCalendar() {
         <div className="truncate text-subtle-foreground">{application?.role}</div>
       </>
     );
+  };
 
   const actions = (
     <>
@@ -316,6 +367,14 @@ export function WeekCalendar() {
       >
         <EyeOffIcon />
         <span className="hidden sm:inline">Private</span>
+      </Button>
+      <Button
+        variant="ghost"
+        title="Block off time so it shows as busy (also click an empty spot on the calendar)"
+        onClick={() => setBlockEditor({})}
+      >
+        <BanIcon />
+        <span className="hidden sm:inline">Block time</span>
       </Button>
       <ShareAvailabilityButton />
       <CalendarInvitesButton />
@@ -346,6 +405,13 @@ export function WeekCalendar() {
 
   return (
     <Section title="Upcoming events" actions={actions}>
+      {blockEditor && (
+        <BlockDialog
+          block={blockEditor.block}
+          initial={blockEditor.initial}
+          onClose={() => setBlockEditor(undefined)}
+        />
+      )}
       {openBooking && <BookingDialog booking={openBooking} onClose={() => setOpenBooking(undefined)} />}
       {clicked?.application && (
         <UpdateApplicationModal
@@ -430,6 +496,7 @@ export function WeekCalendar() {
                 height: gridHeight,
                 backgroundSize: `100% ${PX_PER_HOUR}px`,
               }}
+              onClick={(e) => blockAt(e, key)}
             >
               {(placedByDate.get(key) ?? []).map((e, i) => {
                 const height = (e.end - e.start) * pxPerMinute;
@@ -438,8 +505,8 @@ export function WeekCalendar() {
                     key={i}
                     className={cn(eventBlock, 'absolute box-border overflow-hidden px-1.5 py-1 leading-tight')}
                     title={
-                      isPrivate || e.booking
-                        ? `${isPrivate ? 'Busy' : `Booked: ${e.booking!.name}`} · ${formatEventTime(e.event)} · ${formatDuration(eventDuration(e.event))}`
+                      isPrivate || e.booking || e.block
+                        ? `${summaryLabel(e)} · ${formatEventTime(e.event)} · ${formatDuration(eventDuration(e.event))}`
                         : `${eventTypes[e.event.type]?.label ?? e.event.type} · ${formatEventTime(e.event)} · ${formatDuration(eventDuration(e.event))}\n${e.application?.name ?? ''}`
                     }
                     style={{
