@@ -14,7 +14,7 @@ import { downloadIcs } from '@/lib/ics';
 import { formatDuration } from '../eventTypes';
 import { useCancelBooking, useShareLink, type Booking } from '../hooks/useBookings';
 
-// Copies the link to the public availability page that recruiters can book from
+// Copies the link to the public, view-only availability page for recruiters
 export function ShareAvailabilityButton() {
   const { data } = useShareLink();
   const [copied, setCopied] = React.useState(false);
@@ -42,7 +42,7 @@ export function ShareAvailabilityButton() {
     <Button
       variant="ghost"
       onClick={copy}
-      title="Copy a link recruiters can use to see when you're free and book a call"
+      title="Copy a link recruiters can use to see when you're busy (no event details)"
     >
       {copied ? <Check /> : <Link2 />}
       <span className="hidden sm:inline">{copied ? 'Link copied' : 'Share availability'}</span>
@@ -71,7 +71,7 @@ export function BookingDialog({ booking, onClose }: { booking: Booking; onClose:
     );
 
   const cancelBooking = () => {
-    if (!confirm(`Cancel the meeting with ${booking.name}? Its time opens up again on your shared page. ${booking.meet_url ? 'Google will email them the cancellation.' : 'Let them know separately.'}`)) return;
+    if (!confirm(`Cancel the meeting with ${booking.name}? Its time opens up again on your shared page. ${booking.meet_url ? 'Delete the event in Google Calendar too, which emails them the cancellation.' : 'Let them know separately.'}`)) return;
     cancel.mutate(booking.id, { onSuccess: onClose });
   };
 

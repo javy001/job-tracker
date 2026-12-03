@@ -18,12 +18,8 @@ export const auth = betterAuth({
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-      // Calendar access lets bookings create Google Meet invites
-      // (server/google-calendar.js). offline + consent so Google returns a
-      // refresh token and the app can act when you're not signed in.
-      scope: ['https://www.googleapis.com/auth/calendar.events'],
-      accessType: 'offline',
-      prompt: 'consent',
+      // Sign-in only: Better Auth's default openid/email/profile scopes, which
+      // don't need Google's app verification
     },
   },
   session: {

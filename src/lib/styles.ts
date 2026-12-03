@@ -10,3 +10,7 @@ export const eventBlockStyle = (color: string): CSSProperties => ({
   borderLeftColor: color,
   backgroundColor: `color-mix(in srgb, ${color} 18%, var(--card))`,
 });
+
+// Color for events whose details are hidden ("Busy"): the app accent, matching
+// the active Private toggle, so a shared view still looks lively
+export const busyColor = 'var(--primary)';

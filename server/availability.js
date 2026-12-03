@@ -1,16 +1,12 @@
-// Free time for the shared availability page: working hours in APP_TIME_ZONE,
-// minus everything on the calendar feeds, the tracker's own timed events, time
-// blocked off by hand, and meetings already booked through the page.
+// Busy time for the shared availability page: everything on the calendar feeds,
+// the tracker's own timed events, time blocked off by hand, and booked meetings,
+// merged into plain intervals so no event details reach the page.
 import ical from 'node-ical';
 import pool from './db.js';
 
 export const APP_TIME_ZONE = process.env.APP_TIME_ZONE || 'America/Los_Angeles';
 
-// Meeting lengths a recruiter can book, in minutes; start times fall on this step
-export const BOOKING_DURATIONS = [15, 30, 45, 60];
-export const SLOT_STEP = 15;
-
-// Working hours offered, e.g. AVAILABILITY_HOURS=09:00-17:00, and weekdays
+// Working hours, e.g. AVAILABILITY_HOURS=09:00-17:00, and weekdays
 // (0 = Sunday), e.g. AVAILABILITY_DAYS=1,2,3,4,5
 const parseHours = (s) => {
   const m = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/.exec(s ?? '');
@@ -21,9 +17,8 @@ const HOURS = parseHours(process.env.AVAILABILITY_HOURS);
 const DAYS = new Set(
   (process.env.AVAILABILITY_DAYS ?? '1,2,3,4,5').split(',').map((d) => Number(d.trim())),
 );
-// How far ahead the page shows, and how much notice a booking needs
+// How many weeks after the current one the page shows
 const WEEKS_AHEAD = Number(process.env.AVAILABILITY_WEEKS) || 3;
-const MIN_NOTICE_HOURS = Number(process.env.AVAILABILITY_MIN_NOTICE_HOURS ?? 12);
 
 const feedUrls = () =>
   (process.env.CALENDAR_ICS_URLS ?? '')
@@ -163,15 +158,15 @@ const applicationBusy = async () => {
 // Time blocked off by hand from the week calendar
 const blockBusy = async () => {
   const { rows } = await pool.query(
-    `SELECT starts_at, ends_at FROM jobs.busy_blocks WHERE ends_at > now() - interval '1 day'`,
+    `SELECT starts_at, ends_at FROM jobs.busy_blocks WHERE ends_at > now() - interval '8 days'`,
   );
   return rows.map((r) => ({ start: new Date(r.starts_at).getTime(), end: new Date(r.ends_at).getTime() }));
 };
 
-export const bookingBusy = async (db = pool) => {
-  const { rows } = await db.query(
+const bookingBusy = async () => {
+  const { rows } = await pool.query(
     `SELECT starts_at, duration FROM jobs.bookings
-      WHERE cancelled_at IS NULL AND starts_at > now() - interval '1 day'`,
+      WHERE cancelled_at IS NULL AND starts_at > now() - interval '8 days'`,
   );
   return rows.map((r) => {
     const start = new Date(r.starts_at).getTime();
@@ -179,68 +174,43 @@ export const bookingBusy = async (db = pool) => {
   });
 };
 
-// --- Free time ---
+// Sorted, non-overlapping intervals clipped to [from, to)
+const merge = (intervals, from, to) => {
+  const merged = [];
+  for (const { start, end } of [...intervals].sort((a, b) => a.start - b.start)) {
+    const s = Math.max(start, from);
+    const e = Math.min(end, to);
+    if (e <= s) continue;
+    const last = merged[merged.length - 1];
+    if (last && s <= last.end) last.end = Math.max(last.end, e);
+    else merged.push({ start: s, end: e });
+  }
+  return merged;
+};
 
-// Working-hour windows from the earliest bookable moment through WEEKS_AHEAD
-const workingWindows = (now) => {
-  const earliest = now + MIN_NOTICE_HOURS * 3600e3;
-  const windows = [];
+// The range the page covers: Monday of the current week (in APP_TIME_ZONE)
+// through the end of the week WEEKS_AHEAD from now
+export const pageRange = (now = Date.now()) => {
   const today = zonedDate(now);
-  for (let i = 0; i <= WEEKS_AHEAD * 7; i++) {
-    const date = addDays(today, i);
-    const noon = zonedToUtc(date, 12 * 60);
-    if (!DAYS.has(WEEKDAY[partsOf(noon).weekday])) continue;
-    const start = Math.max(zonedToUtc(date, HOURS.start), earliest);
-    const end = zonedToUtc(date, HOURS.end);
-    if (end > start) windows.push({ start, end });
-  }
-  return windows;
+  const weekday = WEEKDAY[partsOf(zonedToUtc(today, 12 * 60)).weekday];
+  const monday = addDays(today, -((weekday + 6) % 7));
+  return { from: zonedToUtc(monday, 0), to: zonedToUtc(addDays(monday, (WEEKS_AHEAD + 1) * 7), 0) };
 };
 
-// Remove busy intervals from windows; starts are rounded up to the slot step
-const subtract = (windows, busy) => {
-  const sorted = [...busy].sort((a, b) => a.start - b.start);
-  const free = [];
-  for (const w of windows) {
-    let cursor = w.start;
-    for (const b of sorted) {
-      if (b.end <= cursor || b.start >= w.end) continue;
-      if (b.start > cursor) free.push({ start: cursor, end: b.start });
-      cursor = Math.max(cursor, b.end);
-    }
-    if (cursor < w.end) free.push({ start: cursor, end: w.end });
-  }
-  const step = SLOT_STEP * 60000;
-  return free
-    .map((f) => ({ start: Math.ceil(f.start / step) * step, end: f.end }))
-    .filter((f) => f.end - f.start >= BOOKING_DURATIONS[0] * 60000);
-};
-
-// Free intervals, as ms timestamps, from now through WEEKS_AHEAD. Pass
-// `bookings` to use a fresh read of booked time (inside a booking transaction).
-export const freeIntervals = async ({ bookings } = {}) => {
-  const now = Date.now();
-  const windows = workingWindows(now);
-  if (windows.length === 0) return [];
-  const from = windows[0].start;
-  const to = windows[windows.length - 1].end;
+// Busy intervals, as ms timestamps, over the page's range
+export const busyIntervals = async () => {
+  const { from, to } = pageRange();
   const [feed, apps, blocks, booked] = await Promise.all([
     cachedFeedBusy(from, to),
     applicationBusy(),
     blockBusy(),
-    bookings ?? bookingBusy(),
+    bookingBusy(),
   ]);
-  return subtract(windows, [...feed, ...apps, ...blocks, ...booked]);
+  return { from, to, busy: merge([...feed, ...apps, ...blocks, ...booked], from, to) };
 };
-
-// Whether a meeting from `start` (ms) lasting `duration` minutes fits in free time
-export const fitsFree = (free, start, duration) =>
-  start % (SLOT_STEP * 60000) === 0 &&
-  free.some((f) => start >= f.start && start + duration * 60000 <= f.end);
 
 export const availabilitySettings = () => ({
   timeZone: APP_TIME_ZONE,
-  durations: BOOKING_DURATIONS,
-  slotStep: SLOT_STEP,
   hours: HOURS,
+  days: [...DAYS],
 });
