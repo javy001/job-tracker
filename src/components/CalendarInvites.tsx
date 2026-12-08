@@ -1,5 +1,4 @@
 import React from 'react';
-import dayjs from 'dayjs';
 import { CalendarCheckIcon, CheckIcon, ChevronsUpDownIcon, RefreshCwIcon, XIcon } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -28,7 +27,7 @@ import type {
   CalendarInvite,
   JobApplication,
 } from '../types';
-import { eventTypes, formatDuration, formatEventTime, formatSlot } from '../eventTypes';
+import { eventTypes, formatDuration, formatEventDate, formatEventTime, formatSlot } from '../eventTypes';
 import { useCalendarInvites } from '../hooks/useCalendarInvites';
 import { fetchApplications } from '../hooks/useApplications';
 
@@ -343,7 +342,7 @@ function CalendarInvitesDialog({ onClose }: { onClose: () => void }) {
       <div className="flex flex-col gap-2">
         {visible.map((invite) => {
           const draft = draftFor(invite);
-          const time = formatEventTime({ type: draft.type, date: invite.date, time: invite.time });
+          const time = formatEventTime(invite);
           const busy = busyUid === invite.uid;
           return (
             <div
@@ -354,7 +353,7 @@ function CalendarInvitesDialog({ onClose }: { onClose: () => void }) {
               <div className="min-w-0 flex-[1_1_220px] text-xs">
                 <div className="text-[13px] font-medium">{invite.title}</div>
                 <div className="text-muted-foreground">
-                  {dayjs(invite.date).format('ddd, MMM D')}
+                  {formatEventDate(invite)}
                   {time && ` · ${time}`}
                   {invite.duration && ` · ${formatDuration(invite.duration)}`}
                 </div>

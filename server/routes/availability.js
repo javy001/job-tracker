@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import pool from '../db.js';
 import { availabilitySettings, busyIntervals } from '../availability.js';
+import { homeTimeZone } from '../settings.js';
 
 // The shared page lives at /availability/<AVAILABILITY_SHARE_TOKEN>. Without a
 // token set, the page is off. Changing the token revokes every link handed out.
@@ -41,10 +42,11 @@ publicRouter.use('/availability/:token', (req, res, next) => {
 // GET /api/public/availability/:token: busy time, without any event details
 publicRouter.get('/availability/:token', async (req, res) => {
   try {
-    const [{ from, to, busy }, name] = await Promise.all([busyIntervals(), ownerName()]);
+    const zone = await homeTimeZone();
+    const [{ from, to, busy }, name] = await Promise.all([busyIntervals(zone), ownerName()]);
     res.json({
       name,
-      ...availabilitySettings(),
+      ...availabilitySettings(zone),
       from: new Date(from).toISOString(),
       to: new Date(to).toISOString(),
       busy: busy.map(iso),

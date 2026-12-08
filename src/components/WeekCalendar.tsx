@@ -1,6 +1,6 @@
 import React from 'react';
 import dayjs from 'dayjs';
-import { BanIcon, ChevronLeftIcon, ChevronRightIcon, EyeOffIcon } from 'lucide-react';
+import { BanIcon, ChevronLeftIcon, ChevronRightIcon, EyeOffIcon, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { busyColor, eventBlock, eventBlockStyle } from '@/lib/styles';
@@ -11,7 +11,6 @@ import {
   eventSortKey,
   eventTypes,
   formatDuration,
-  formatEventTime,
 } from '../eventTypes';
 import { UpdateApplicationModal } from './UpdateApplicationModal';
 import { CalendarInvitesButton } from './CalendarInvites';
@@ -23,6 +22,7 @@ import { useBlocks, type BusyBlock } from '../hooks/useBlocks';
 import { BlockDialog } from './BlockDialog';
 import { DAY_START, WeekGrid, type GridItem } from './WeekGrid';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { deviceZone, toLocalSlot, zoneName } from '@/lib/time';
 
 const barColor = 'var(--subtle-foreground)';
 // Meetings recruiters booked from the shared availability page
@@ -55,16 +55,21 @@ const getDefaultMonday = () => {
 const MOBILE_DAYS = 2;
 
 // An application's event, or a booking or busy block shown the same way (then
-// `application` is absent)
+// `application` is absent). `event`'s date and time are in this device's zone;
+// `saved` is the application's event as stored, for opening it in the editor.
 interface CalendarEvent {
   application?: JobApplication;
   booking?: Booking;
   block?: BusyBlock;
   event: ApplicationEvent;
+  saved?: ApplicationEvent;
 }
 
 // A timed event on the grid: start/end in minutes since midnight
 type TimedEvent = CalendarEvent & GridItem;
+
+// "2:30 PM" for an HH:mm that's already in this device's zone
+const formatTime = (time?: string | null) => (time ? dayjs(`2000-01-01T${time}`).format('h:mm A') : '');
 
 const toMinutes = (time: string) => {
   const [h, m] = time.split(':').map(Number);
@@ -118,13 +123,15 @@ export function WeekCalendar() {
   }, []);
   const nowMinutes = now.hour() * 60 + now.minute();
 
-  // Group every event by its YYYY-MM-DD date, leaving out offers, rejections and withdrawals
+  // Group every event by its YYYY-MM-DD date in this device's zone, leaving out
+  // offers, rejections and withdrawals
   const eventsByDate = new Map<string, CalendarEvent[]>();
   for (const application of data) {
-    for (const event of application.events) {
-      if (closingEventTypes.includes(event.type)) continue;
+    for (const saved of application.events) {
+      if (closingEventTypes.includes(saved.type)) continue;
+      const event = toLocalSlot(saved);
       const key = dayjs(event.date).format('YYYY-MM-DD');
-      eventsByDate.set(key, [...(eventsByDate.get(key) ?? []), { application, event }]);
+      eventsByDate.set(key, [...(eventsByDate.get(key) ?? []), { application, event, saved }]);
     }
   }
 
@@ -218,7 +225,7 @@ export function WeekCalendar() {
         <div className="truncate font-medium">{summaryLabel(e)}</div>
         {showTime && event.time && (
           <div className="text-muted-foreground">
-            {formatEventTime(event)} · {formatDuration(eventDuration(event))}
+            {formatTime(event.time)} · {formatDuration(eventDuration(event))}
           </div>
         )}
       </>
@@ -227,7 +234,7 @@ export function WeekCalendar() {
         <div className="truncate font-medium">{application?.name}</div>
         {showTime && event.time && (
           <div className="text-muted-foreground">
-            {formatEventTime(event)} · {formatDuration(eventDuration(event))}
+            {formatTime(event.time)} · {formatDuration(eventDuration(event))}
           </div>
         )}
         <div className="truncate">{eventTypes[event.type]?.label ?? event.type}</div>
@@ -240,8 +247,8 @@ export function WeekCalendar() {
     color: eventColor(e),
     title:
       isPrivate || e.booking || e.block
-        ? `${summaryLabel(e)} · ${formatEventTime(e.event)} · ${formatDuration(eventDuration(e.event))}`
-        : `${eventTypes[e.event.type]?.label ?? e.event.type} · ${formatEventTime(e.event)} · ${formatDuration(eventDuration(e.event))}\n${e.application?.name ?? ''}`,
+        ? `${summaryLabel(e)} · ${formatTime(e.event.time)} · ${formatDuration(eventDuration(e.event))}`
+        : `${eventTypes[e.event.type]?.label ?? e.event.type} · ${formatTime(e.event.time)} · ${formatDuration(eventDuration(e.event))}\n${e.application?.name ?? ''}`,
     body: renderEventBody(e, true),
     onClick: () => openEvent(e),
   });
@@ -311,7 +318,21 @@ export function WeekCalendar() {
   );
 
   return (
-    <Section title="Upcoming events" actions={actions}>
+    <Section
+      title={
+        <>
+          Upcoming events
+          <span
+            className="ml-2 inline-flex items-center gap-1 align-middle text-xs font-normal tracking-normal text-muted-foreground"
+            title="Times show in this device's time zone"
+          >
+            <Globe className="size-3.5" />
+            {zoneName(deviceZone())}
+          </span>
+        </>
+      }
+      actions={actions}
+    >
       {blockEditor && (
         <BlockDialog
           block={blockEditor.block}
@@ -325,7 +346,7 @@ export function WeekCalendar() {
           open
           onClose={() => setClicked(undefined)}
           data={clicked.application}
-          focusEvent={clicked.event}
+          focusEvent={clicked.saved}
         />
       )}
       <WeekGrid

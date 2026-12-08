@@ -3,8 +3,7 @@
 // merged into plain intervals so no event details reach the page.
 import ical from 'node-ical';
 import pool from './db.js';
-
-export const APP_TIME_ZONE = process.env.APP_TIME_ZONE || 'America/Los_Angeles';
+import { EVENT_TIME_ZONE, homeTimeZone } from './settings.js';
 
 // Working hours, e.g. AVAILABILITY_HOURS=09:00-17:00, and weekdays
 // (0 = Sunday), e.g. AVAILABILITY_DAYS=1,2,3,4,5
@@ -29,38 +28,45 @@ const feedUrls = () =>
 
 // --- Time zone arithmetic ---
 
-const zoneParts = new Intl.DateTimeFormat('en-US', {
-  timeZone: APP_TIME_ZONE,
+// One formatter per zone, made on first use
+const formatters = new Map();
+const formatterFor = (zone) => {
+  if (!formatters.has(zone)) {
+    formatters.set(zone, new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit',
-  weekday: 'short',
-  hourCycle: 'h23',
-});
-const partsOf = (ms) =>
-  Object.fromEntries(zoneParts.formatToParts(new Date(ms)).map(({ type, value }) => [type, value]));
+      weekday: 'short',
+      hourCycle: 'h23',
+    }));
+  }
+  return formatters.get(zone);
+};
+const partsOf = (ms, zone) =>
+  Object.fromEntries(formatterFor(zone).formatToParts(new Date(ms)).map(({ type, value }) => [type, value]));
 
-// How far APP_TIME_ZONE's wall clock is ahead of UTC at an instant
-const zoneOffset = (ms) => {
-  const p = partsOf(ms);
+// How far `zone`'s wall clock is ahead of UTC at an instant
+const zoneOffset = (ms, zone) => {
+  const p = partsOf(ms, zone);
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
 };
 
-// The instant (ms) when APP_TIME_ZONE's clock reads `date` at `minutes` past midnight
-export const zonedToUtc = (date, minutes) => {
+// The instant (ms) when `zone`'s clock reads `date` at `minutes` past midnight
+export const zonedToUtc = (date, minutes, zone) => {
   const [y, m, d] = date.split('-').map(Number);
   const wall = Date.UTC(y, m - 1, d, 0, minutes);
-  const guess = wall - zoneOffset(wall);
+  const guess = wall - zoneOffset(wall, zone);
   // Second pass corrects guesses that land on the other side of a DST change
-  return wall - zoneOffset(guess);
+  return wall - zoneOffset(guess, zone);
 };
 
-// 'YYYY-MM-DD' in APP_TIME_ZONE for an instant
-const zonedDate = (ms) => {
-  const p = partsOf(ms);
+// 'YYYY-MM-DD' in `zone` for an instant
+const zonedDate = (ms, zone) => {
+  const p = partsOf(ms, zone);
   return `${p.year}-${p.month}-${p.day}`;
 };
 const WEEKDAY = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
@@ -74,30 +80,30 @@ const addDays = (date, n) => {
 const text = (v) => (v == null ? '' : typeof v === 'string' ? v : String(v.val ?? ''));
 const pad = (n) => String(n).padStart(2, '0');
 // node-ical builds all-day and floating (no time zone) times in the server's own
-// zone; read them back that way and treat them as APP_TIME_ZONE wall times
+// zone; read them back that way and treat them as wall times in the home zone
 const serverLocalDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const reinterpret = (d) => zonedToUtc(serverLocalDate(d), d.getHours() * 60 + d.getMinutes());
+const reinterpret = (d, zone) => zonedToUtc(serverLocalDate(d), d.getHours() * 60 + d.getMinutes(), zone);
 
 // Busy intervals from one event occurrence, or null if it doesn't block time.
 // All-day events (birthdays, holidays, reminders) only block when explicitly
 // marked busy; timed events block unless marked free.
-const occurrenceBusy = (ev, start, end, allDay) => {
+const occurrenceBusy = (ev, start, end, allDay, zone) => {
   if (text(ev.status).toUpperCase() === 'CANCELLED') return null;
   const transp = text(ev.transparency).toUpperCase();
   if (allDay) {
     if (transp !== 'OPAQUE') return null;
     const first = serverLocalDate(start);
     const last = end ? serverLocalDate(end) : addDays(first, 1);
-    return { start: zonedToUtc(first, 0), end: zonedToUtc(last === first ? addDays(first, 1) : last, 0) };
+    return { start: zonedToUtc(first, 0, zone), end: zonedToUtc(last === first ? addDays(first, 1) : last, 0, zone) };
   }
   if (transp === 'TRANSPARENT') return null;
   const floating = !ev.start?.tz;
-  const s = floating ? reinterpret(start) : start.getTime();
-  const e = end ? (floating ? reinterpret(end) : end.getTime()) : s + 60 * 60000;
+  const s = floating ? reinterpret(start, zone) : start.getTime();
+  const e = end ? (floating ? reinterpret(end, zone) : end.getTime()) : s + 60 * 60000;
   return e > s ? { start: s, end: e } : null;
 };
 
-const feedBusy = async (from, to) => {
+const feedBusy = async (from, to, zone) => {
   const busy = [];
   for (const url of feedUrls()) {
     const res = await fetch(url);
@@ -114,11 +120,11 @@ const feedBusy = async (from, to) => {
           expandOngoing: true,
         });
         for (const inst of instances) {
-          const b = occurrenceBusy(inst.event, new Date(inst.start), inst.end && new Date(inst.end), inst.isFullDay);
+          const b = occurrenceBusy(inst.event, new Date(inst.start), inst.end && new Date(inst.end), inst.isFullDay, zone);
           if (b) busy.push(b);
         }
       } else {
-        const b = occurrenceBusy(ev, new Date(ev.start), ev.end && new Date(ev.end), allDay);
+        const b = occurrenceBusy(ev, new Date(ev.start), ev.end && new Date(ev.end), allDay, zone);
         if (b) busy.push(b);
       }
     }
@@ -129,17 +135,17 @@ const feedBusy = async (from, to) => {
 // Feeds are slow to fetch; reuse them briefly across requests
 const FEED_TTL_MS = 2 * 60 * 1000;
 let feedCache = null;
-const cachedFeedBusy = async (from, to) => {
-  if (feedCache && Date.now() - feedCache.at < FEED_TTL_MS && feedCache.to >= to) {
+const cachedFeedBusy = async (from, to, zone) => {
+  if (feedCache && Date.now() - feedCache.at < FEED_TTL_MS && feedCache.to >= to && feedCache.zone === zone) {
     return feedCache.busy;
   }
   // Fetch a little past `to` so the cache covers requests made a bit later
-  const busy = await feedBusy(from - 864e5, to + 864e5);
-  feedCache = { at: Date.now(), to: to + 864e5, busy };
+  const busy = await feedBusy(from - 864e5, to + 864e5, zone);
+  feedCache = { at: Date.now(), to: to + 864e5, zone, busy };
   return busy;
 };
 
-// The tracker's own timed interview events (APP_TIME_ZONE wall times)
+// The tracker's own timed interview events (wall times in EVENT_TIME_ZONE)
 const applicationBusy = async () => {
   const { rows } = await pool.query('SELECT events FROM jobs.applications');
   const busy = [];
@@ -148,7 +154,7 @@ const applicationBusy = async () => {
       // Offers, rejections and withdrawals mark a date, not a meeting
       if (!e.time || ['offer', 'rejected', 'withdrawn'].includes(e.type)) continue;
       const [h, m] = e.time.split(':').map(Number);
-      const start = zonedToUtc(e.date, h * 60 + m);
+      const start = zonedToUtc(e.date, h * 60 + m, EVENT_TIME_ZONE);
       busy.push({ start, end: start + (e.duration ?? 60) * 60000 });
     }
   }
@@ -188,20 +194,23 @@ const merge = (intervals, from, to) => {
   return merged;
 };
 
-// The range the page covers: Monday of the current week (in APP_TIME_ZONE)
+// The range the page covers: Monday of the current week (in the home zone)
 // through the end of the week WEEKS_AHEAD from now
-export const pageRange = (now = Date.now()) => {
-  const today = zonedDate(now);
-  const weekday = WEEKDAY[partsOf(zonedToUtc(today, 12 * 60)).weekday];
+export const pageRange = (zone, now = Date.now()) => {
+  const today = zonedDate(now, zone);
+  const weekday = WEEKDAY[partsOf(zonedToUtc(today, 12 * 60, zone), zone).weekday];
   const monday = addDays(today, -((weekday + 6) % 7));
-  return { from: zonedToUtc(monday, 0), to: zonedToUtc(addDays(monday, (WEEKS_AHEAD + 1) * 7), 0) };
+  return {
+    from: zonedToUtc(monday, 0, zone),
+    to: zonedToUtc(addDays(monday, (WEEKS_AHEAD + 1) * 7), 0, zone),
+  };
 };
 
-// Busy intervals, as ms timestamps, over the page's range
-export const busyIntervals = async () => {
-  const { from, to } = pageRange();
+// Busy intervals, as ms timestamps, over the page's range in the home zone
+export const busyIntervals = async (zone) => {
+  const { from, to } = pageRange(zone);
   const [feed, apps, blocks, booked] = await Promise.all([
-    cachedFeedBusy(from, to),
+    cachedFeedBusy(from, to, zone),
     applicationBusy(),
     blockBusy(),
     bookingBusy(),
@@ -209,8 +218,9 @@ export const busyIntervals = async () => {
   return { from, to, busy: merge([...feed, ...apps, ...blocks, ...booked], from, to) };
 };
 
-export const availabilitySettings = () => ({
-  timeZone: APP_TIME_ZONE,
+// What the shared page needs to draw working hours, in the home zone
+export const availabilitySettings = (zone) => ({
+  timeZone: zone,
   hours: HOURS,
   days: [...DAYS],
 });

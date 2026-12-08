@@ -44,12 +44,28 @@ import {
   formatDuration,
 } from '../eventTypes';
 import { isValidEmail } from '../validation';
+import { toLocalSlot, toStoredSlot } from '@/lib/time';
 
-// Client-only id so React can track event rows across add/remove/reorder.
-// Stripped before saving, so it never reaches the server.
-type EditableEvent = ApplicationEvent & { _id: string };
+// Client-only id so React can track event rows across add/remove/reorder, and
+// the event as saved. Dates and times in the form are in this device's zone.
+// Both fields are stripped before saving, so they never reach the server.
+type EditableEvent = ApplicationEvent & { _id: string; _saved?: ApplicationEvent };
 
 const withId = (e: ApplicationEvent): EditableEvent => ({ ...e, _id: crypto.randomUUID() });
+const toEditable = (saved: ApplicationEvent): EditableEvent => ({ ...withId(toLocalSlot(saved)), _saved: saved });
+
+// Back to the saved zone. An event whose date and time weren't touched keeps its
+// saved values exactly, so a round trip can't shift it (e.g. across a DST change).
+const toSaved = ({ _id, _saved, ...e }: EditableEvent): ApplicationEvent => {
+  void _id;
+  if (_saved) {
+    const shown = toLocalSlot(_saved);
+    if (shown.date === e.date && (shown.time ?? null) === (e.time ?? null)) {
+      return { ...e, date: _saved.date, time: _saved.time };
+    }
+  }
+  return toStoredSlot(e);
+};
 
 interface Props {
   open: boolean;
@@ -78,7 +94,7 @@ export function UpdateApplicationModal({ open, onClose, data, focusEvent }: Prop
   const [applicationDate, setApplicationDate] = React.useState(dayjs(data.date_applied));
   const [notes, setNotes] = React.useState<string>(data.notes ?? '');
   const [events, setEvents] = React.useState<EditableEvent[]>(() =>
-    (data.events ?? []).map(withId)
+    (data.events ?? []).map(toEditable)
   );
   // Row matching focusEvent, highlighted briefly after it scrolls into view
   const [focusedId, setFocusedId] = React.useState<string | undefined>(() => {
@@ -152,8 +168,7 @@ export function UpdateApplicationModal({ open, onClose, data, focusEvent }: Prop
         point_of_contact_name: contactName.trim(),
         point_of_contact_email: contactEmail.trim(),
         events: events
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          .map(({ _id, ...e }) => e)
+          .map(toSaved)
           .sort((a, b) => eventSortKey(a).localeCompare(eventSortKey(b))),
       }),
     }).then(() => {

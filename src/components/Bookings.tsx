@@ -1,6 +1,6 @@
 import React from 'react';
 import dayjs from 'dayjs';
-import { CalendarPlus, Check, ExternalLink, Link2, Trash2, Video } from 'lucide-react';
+import { CalendarPlus, Check, ExternalLink, Globe, Link2, Trash2, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -10,17 +10,26 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { downloadIcs } from '@/lib/ics';
+import { deviceZone, zoneName } from '@/lib/time';
+import { useSaveTimeZone, useSettings } from '../hooks/useSettings';
 import { formatDuration } from '../eventTypes';
 import { useCancelBooking, useShareLink, type Booking } from '../hooks/useBookings';
 
-// Copies the link to the public, view-only availability page for recruiters
+// The shared availability page: copy its link, and set the home time zone its
+// working hours are in
 export function ShareAvailabilityButton() {
   const { data } = useShareLink();
+  const { data: settings } = useSettings();
+  const saveZone = useSaveTimeZone();
   const [copied, setCopied] = React.useState(false);
+  const zones = React.useMemo(() => Intl.supportedValuesOf('timeZone'), []);
 
   if (!data) return null;
   const url = data.path ? `${window.location.origin}${data.path}` : null;
+  const here = deviceZone();
+  const home = settings?.timeZone;
 
   const copy = async () => {
     if (!url) {
@@ -39,14 +48,57 @@ export function ShareAvailabilityButton() {
   };
 
   return (
-    <Button
-      variant="ghost"
-      onClick={copy}
-      title="Copy a link recruiters can use to see when you're busy (no event details)"
-    >
-      {copied ? <Check /> : <Link2 />}
-      <span className="hidden sm:inline">{copied ? 'Link copied' : 'Share availability'}</span>
-    </Button>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" title="Share a page recruiters can use to see when you're busy (no event details)">
+          <Link2 />
+          <span className="hidden sm:inline">Share availability</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="flex w-80 flex-col gap-3 text-sm">
+        <p className="text-muted-foreground">
+          A view-only page showing when you're busy, with no event details.
+        </p>
+        <Button onClick={copy}>
+          {copied ? <Check /> : <Link2 />}
+          {copied ? 'Link copied' : 'Copy link'}
+        </Button>
+        {home && (
+          <div className="flex flex-col gap-1.5 border-t pt-3">
+            <label htmlFor="home-time-zone" className="flex items-center gap-1.5 font-medium">
+              <Globe className="size-4" /> Working hours time zone
+            </label>
+            <select
+              id="home-time-zone"
+              value={home}
+              disabled={saveZone.isPending}
+              onChange={(e) => saveZone.mutate(e.target.value)}
+              className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm dark:bg-input/30"
+            >
+              {(zones.includes(home) ? zones : [home, ...zones]).map((z) => (
+                <option key={z} value={z}>
+                  {z.replaceAll('_', ' ')}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              Your working hours on the shared page are in {zoneName(home)}.
+            </p>
+            {zoneName(here) !== zoneName(home) && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={saveZone.isPending}
+                onClick={() => saveZone.mutate(here)}
+              >
+                Use {zoneName(here)}
+              </Button>
+            )}
+            {saveZone.error && <p className="text-xs text-destructive">{saveZone.error.message}</p>}
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
 

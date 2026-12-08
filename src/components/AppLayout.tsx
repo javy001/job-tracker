@@ -32,6 +32,7 @@ import { authClient } from '@/lib/auth';
 import { CompanySearchContext } from '../hooks/useApplications';
 import { AddApplicationModal } from './AddApplicationModal';
 import { CompanySearch } from './CompanySearch';
+import { useSettings } from '../hooks/useSettings';
 
 interface NavItem {
   to: string;
@@ -148,6 +149,8 @@ function SidebarMenu({ collapsed, onNavigate }: SidebarProps) {
 }
 
 export function AppLayout() {
+  // Loads the zone saved interview times are in, used to show them in this device's zone
+  useSettings();
   const [search, setSearch] = React.useState('');
   const [showAdd, setShowAdd] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState(loadCollapsed);

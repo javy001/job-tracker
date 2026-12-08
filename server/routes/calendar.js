@@ -1,6 +1,7 @@
 import express from 'express';
 import ical from 'node-ical';
 import pool from '../db.js';
+import { EVENT_TIME_ZONE } from '../settings.js';
 
 const router = express.Router();
 
@@ -30,10 +31,10 @@ const pad = (n) => String(n).padStart(2, '0');
 const serverLocalDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const serverLocalTime = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
-// Timed events are shown in the user's time zone, not the server's (Vercel runs in UTC)
-const APP_TIME_ZONE = process.env.APP_TIME_ZONE || 'America/Los_Angeles';
+// Timed invites are saved in EVENT_TIME_ZONE, not the server's zone (Vercel runs
+// in UTC); the app shows them in whatever zone the browser is in
 const zoned = new Intl.DateTimeFormat('en-US', {
-  timeZone: APP_TIME_ZONE,
+  timeZone: EVENT_TIME_ZONE,
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
@@ -41,7 +42,7 @@ const zoned = new Intl.DateTimeFormat('en-US', {
   minute: '2-digit',
   hourCycle: 'h23',
 });
-// { date: 'YYYY-MM-DD', time: 'HH:mm' } for an instant, in APP_TIME_ZONE
+// { date: 'YYYY-MM-DD', time: 'HH:mm' } for an instant, in EVENT_TIME_ZONE
 const zonedSlot = (d) => {
   const p = Object.fromEntries(zoned.formatToParts(d).map(({ type, value }) => [type, value]));
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };

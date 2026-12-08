@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import type { ApplicationEvent, CalendarInvite } from '../types';
 import { formatSlot } from '../eventTypes';
 import { useCalendarInvites } from '../hooks/useCalendarInvites';
+import { toLocalSlot } from '@/lib/time';
 
 interface Props {
   event: ApplicationEvent;
@@ -52,12 +53,14 @@ export function EventCalendarLink({ event, takenUids, ownUids, onChange }: Props
   const link = (uid: string) => {
     const invite = candidates.find((i) => i.uid === uid);
     if (!invite) return;
-    // Take the invite's time so the event isn't immediately flagged as rescheduled
+    // Take the invite's time so the event isn't immediately flagged as rescheduled.
+    // The form works in this device's zone; it's converted back when saved.
+    const local = toLocalSlot(invite);
     onChange({
       calendar_uid: invite.uid,
       calendar_ack: undefined,
-      date: invite.date,
-      time: invite.time,
+      date: local.date,
+      time: local.time,
       duration: invite.duration,
     });
     setPicking(false);

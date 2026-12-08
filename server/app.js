@@ -4,6 +4,7 @@ import { auth, requireSession } from './auth.js';
 import applicationRouter from './routes/applications.js';
 import calendarRouter from './routes/calendar.js';
 import blocksRouter from './routes/blocks.js';
+import settingsRouter from './routes/settings.js';
 import { ownerRouter as availabilityRouter, publicRouter } from './routes/availability.js';
 
 // The Express app, shared by local dev (index.js) and Vercel (api/index.js)
@@ -24,6 +25,7 @@ app.use('/api', requireSession);
 app.use('/api', applicationRouter);
 app.use('/api', calendarRouter);
 app.use('/api', blocksRouter);
+app.use('/api', settingsRouter);
 app.use('/api', availabilityRouter);
 
 export default app;
